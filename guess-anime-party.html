@@ -263,7 +263,7 @@ input:focus{border-color:var(--cyan)}
       <button id="btnRejoin" class="btn ghost" hidden></button>
       <div id="homeStatus" class="status"></div>
     </div>
-    <p class="foot">圖庫：Jikan API v4（MyAnimeList）· 連線：PeerJS 點對點（免伺服器）</p>
+    <p class="foot">圖庫：Jikan API v4（MyAnimeList），連不上時自動改用 AniList · 連線：PeerJS 點對點（免伺服器）</p>
   </div>
 </section>
 
@@ -314,7 +314,7 @@ input:focus{border-color:var(--cyan)}
 <section id="loading" class="screen">
   <div class="load-wrap">
     <div><span class="load-emoji">🌀</span></div>
-    <div style="font-size:22px;font-weight:900">正在從 MyAnimeList 抽題…</div>
+    <div style="font-size:22px;font-weight:900">正在抽題中…</div>
     <div class="bar"><i id="loadFill"></i></div>
     <div id="loadPct">0%</div>
     <div id="loadText">準備中…</div>
@@ -457,27 +457,121 @@ function saveRecent(keys) {
 /* =====================================================================
    Jikan API 題庫
    ===================================================================== */
+const JIKAN_BLOCK_KEY = 'agp_jikan_block_v1';
+
+/* 有逾時的 fetch：連不上時不會無限轉圈 */
+async function fetchWithTimeout(url, opts, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* Jikan：429/5xx 會重試；連線失敗/逾時則直接丟出 net 錯誤，讓上層改用 AniList 備援 */
 async function jikanGet(url, onRetry, tries) {
   tries = tries || 4;
   let lastErr = null;
   for (let a = 0; a < tries; a++) {
+    let r;
     try {
-      const r = await fetch(url);
+      r = await fetchWithTimeout(url, null, 7000);
+    } catch (e) {
+      const err = new Error('無法連線到 Jikan（' + (e.name === 'AbortError' ? '逾時' : '網路錯誤') + '）');
+      err.net = true;
+      throw err;
+    }
+    if (r.status === 429 || r.status >= 500) {
+      lastErr = new Error('HTTP ' + r.status);
+      if (onRetry) onRetry(a + 1, r.status);
+      await sleep(1000 * (a + 1) + Math.random() * 400);
+      continue;
+    }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  }
+  throw lastErr || new Error('fetch failed');
+}
+
+/* AniList GraphQL（免 API Key）—— Jikan 連不上時的備援圖庫 */
+const ANILIST_ANIME_Q = `query($p:Int){Page(page:$p,perPage:25){media(type:ANIME,sort:POPULARITY_DESC,isAdult:false){id idMal title{romaji english native} coverImage{extraLarge large} genres seasonYear startDate{year} format episodes averageScore studios(isMain:true){nodes{name}}}}}`;
+const ANILIST_CHAR_Q = `query($p:Int){Page(page:$p,perPage:25){characters(sort:FAVOURITES_DESC){id name{full native alternative} image{large} favourites media(type:ANIME,sort:POPULARITY_DESC,perPage:1){nodes{title{romaji native}}}}}}`;
+
+async function anilistGet(query, variables, onRetry) {
+  let lastErr = null;
+  for (let a = 0; a < 3; a++) {
+    try {
+      const r = await fetchWithTimeout('https://graphql.anilist.co', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ query, variables })
+      }, 12000);
       if (r.status === 429 || r.status >= 500) {
-        lastErr = new Error('HTTP ' + r.status);
+        lastErr = new Error('AniList HTTP ' + r.status);
         if (onRetry) onRetry(a + 1, r.status);
-        await sleep(1000 * (a + 1) + Math.random() * 400);
+        const ra = Number(r.headers.get('Retry-After')) || 0;
+        await sleep(Math.max(ra * 1000, 1500 * (a + 1)));
         continue;
       }
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return await r.json();
+      if (!r.ok) throw new Error('AniList HTTP ' + r.status);
+      const json = await r.json();
+      if (json.errors && !json.data) throw new Error('AniList: ' + (json.errors[0] && json.errors[0].message));
+      return json.data;
     } catch (e) {
       lastErr = e;
       if (onRetry) onRetry(a + 1, 0);
-      await sleep(900 * (a + 1));
+      await sleep(1200 * (a + 1));
     }
   }
-  throw lastErr || new Error('fetch failed');
+  throw lastErr || new Error('AniList fetch failed');
+}
+
+function jikanRecentlyBlocked() {
+  try { return Date.now() - Number(localStorage.getItem(JIKAN_BLOCK_KEY) || 0) < 30 * 60 * 1000; } catch (e) { return false; }
+}
+function markJikanBlocked() {
+  try { localStorage.setItem(JIKAN_BLOCK_KEY, String(Date.now())); } catch (e) { /* ignore */ }
+}
+
+function normAniAnime(m, rank) {
+  if (!m || !m.id) return null;
+  const img = m.coverImage && (m.coverImage.extraLarge || m.coverImage.large);
+  if (!img || /default/i.test(img)) return null;
+  const t = m.title || {};
+  const en = t.romaji || t.english || '';
+  const jp = (t.native || '').trim() || en;
+  if (!en && !jp) return null;
+  return {
+    kind: 'anime', src: 'anilist', id: m.id,
+    key: 'a:' + (m.idMal || ('al' + m.id)), img, jp, en,
+    year: m.seasonYear || (m.startDate && m.startDate.year) || null,
+    genres: (m.genres || []).slice(),
+    themes: [],
+    popularity: rank,
+    type: m.format || '',
+    episodes: m.episodes || null,
+    score: m.averageScore ? (m.averageScore / 10).toFixed(1) : null,
+    studios: ((m.studios && m.studios.nodes) || []).map(s => s.name)
+  };
+}
+
+function normAniChar(c) {
+  if (!c || !c.id) return null;
+  const img = c.image && c.image.large;
+  if (!img || /default/i.test(img)) return null;
+  const n = c.name || {};
+  const en = (n.full || '').trim();
+  const jp = (n.native || '').trim() || en;
+  if (!en && !jp) return null;
+  const node = c.media && c.media.nodes && c.media.nodes[0];
+  return {
+    kind: 'char', src: 'anilist', id: c.id, key: 'c:al' + c.id, img, jp, en,
+    nicknames: (n.alternative || []).filter(Boolean),
+    favorites: c.favourites || 0,
+    fromAnime: node && node.title ? (node.title.native || node.title.romaji) : null
+  };
 }
 
 function normAnime(raw) {
@@ -582,22 +676,48 @@ async function buildQuestions(settings, progress) {
   const seen = new Set();
   const usedPages = { anime: new Set(), char: new Set() };
   let reqCount = 0;
+  let source = jikanRecentlyBlocked() ? 'anilist' : 'jikan';
+  if (source === 'anilist') progress(3, 'Jikan 近期連不上，直接使用 AniList 備援圖庫');
+
+  const addItems = (kind, list) => {
+    for (const it of list) {
+      if (it && !seen.has(it.key)) { seen.add(it.key); pools[kind].push(it); }
+    }
+  };
+
+  const fetchFromAniList = async (kind, page, label) => {
+    const data = await anilistGet(kind === 'anime' ? ANILIST_ANIME_Q : ANILIST_CHAR_Q, { p: page },
+      (n, st) => progress(null, `${label}（AniList ${st === 429 ? '被限流' : '連線不穩'}，第 ${n} 次重試…）`));
+    const pg = (data && data.Page) || {};
+    if (kind === 'anime') addItems(kind, (pg.media || []).map((m, i) => normAniAnime(m, (page - 1) * 25 + i + 1)));
+    else addItems(kind, (pg.characters || []).map(normAniChar));
+  };
 
   const fetchPage = async (kind, page, label) => {
     if (reqCount > 0) await sleep(JIKAN_GAP);
     reqCount++;
     usedPages[kind].add(page);
-    const url = kind === 'anime'
-      ? `https://api.jikan.moe/v4/top/anime?filter=bypopularity&page=${page}`
-      : `https://api.jikan.moe/v4/top/characters?page=${page}`;
-    try {
-      const json = await jikanGet(url, (n, st) => progress(null, `${label}（${st === 429 ? '被限流' : '連線不穩'}，第 ${n} 次重試…）`));
-      for (const raw of (json.data || [])) {
-        const it = kind === 'anime' ? normAnime(raw) : normChar(raw);
-        if (it && !seen.has(it.key)) { seen.add(it.key); pools[kind].push(it); }
+    if (source === 'jikan') {
+      const url = kind === 'anime'
+        ? `https://api.jikan.moe/v4/top/anime?filter=bypopularity&page=${page}`
+        : `https://api.jikan.moe/v4/top/characters?page=${page}`;
+      try {
+        const json = await jikanGet(url, (n, st) => progress(null, `${label}（${st === 429 ? '被限流' : '連線不穩'}，第 ${n} 次重試…）`));
+        addItems(kind, (json.data || []).map(raw => kind === 'anime' ? normAnime(raw) : normChar(raw)));
+        return;
+      } catch (e) {
+        console.warn('Jikan fetch failed', url, e);
+        if (!e.net) return;
+        // Jikan 整個連不上 → 本局改用 AniList，並記住 30 分鐘
+        source = 'anilist';
+        markJikanBlocked();
+        progress(null, 'Jikan 連不上，自動改用 AniList 備援圖庫…');
       }
+    }
+    try {
+      await fetchFromAniList(kind, page, label);
     } catch (e) {
-      console.warn('Jikan fetch failed', url, e);
+      console.warn('AniList fetch failed', kind, page, e);
     }
   };
 
@@ -686,7 +806,8 @@ async function buildQuestions(settings, progress) {
 async function fetchCharHints(questions, gameId) {
   for (const q of questions) {
     if (H.gameId !== gameId) return;
-    if (q.kind !== 'char' || q.fromAnime) continue;
+    if (q.kind !== 'char' || q.fromAnime || q.src === 'anilist') continue;
+    if (jikanRecentlyBlocked()) return;
     await sleep(JIKAN_GAP + 100);
     if (H.gameId !== gameId) return;
     try {
