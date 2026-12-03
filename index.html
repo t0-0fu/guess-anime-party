@@ -1,0 +1,1875 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#120f24">
+<title>動漫局部放大猜猜樂 · 多人派對連線版</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{
+  --bg1:#0c0a1d;--bg2:#1c1442;--card:rgba(255,255,255,.06);--card2:rgba(255,255,255,.1);
+  --line:rgba(255,255,255,.13);--txt:#f3f1ff;--mute:#a7a3cc;
+  --pink:#ff3d8b;--orange:#ff8a3d;--cyan:#22d3ee;--yellow:#ffd23f;--green:#2ee59d;--red:#ff4d5e;--purple:#a855f7;
+  --r:16px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Hiragino Sans","Noto Sans JP",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color:var(--txt);overflow:hidden;
+  background:
+    radial-gradient(circle at 15% -10%,rgba(168,85,247,.45) 0%,transparent 45%),
+    radial-gradient(circle at 110% 110%,rgba(34,211,238,.28) 0%,transparent 45%),
+    radial-gradient(circle at 90% 10%,rgba(255,61,139,.22) 0%,transparent 35%),
+    linear-gradient(160deg,var(--bg1),var(--bg2));
+  background-attachment:fixed;
+}
+button{font-family:inherit;cursor:pointer;touch-action:manipulation}
+input{font-family:inherit}
+[hidden]{display:none!important}
+
+/* ---------- screens ---------- */
+.screen{display:none;height:100vh;height:100dvh;width:100%}
+.screen.active{display:flex}
+#home,#lobby,#end,#loading{overflow-y:auto;justify-content:center;padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
+
+/* ---------- common ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.card-h{font-weight:800;font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.lbl{font-size:13px;color:var(--mute);margin-bottom:6px;display:block}
+.mini{font-size:12px;color:var(--mute);font-weight:400}
+.row{display:flex;gap:8px}
+.btn{border:none;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:800;color:#fff;background:var(--card2);transition:transform .08s,filter .2s}
+.btn:active{transform:translateY(2px)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:linear-gradient(135deg,var(--pink),var(--orange));box-shadow:0 8px 24px rgba(255,61,139,.35)}
+.btn.cyan{background:linear-gradient(135deg,#0ea5e9,var(--cyan));color:#04212b}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--mute)}
+.btn.big{width:100%;padding:16px;font-size:18px}
+input.txt,.code-input,#inName{width:100%;background:rgba(0,0,0,.35);border:1.5px solid var(--line);color:var(--txt);border-radius:12px;padding:13px 14px;font-size:17px;outline:none}
+input:focus{border-color:var(--cyan)}
+.code-input{text-transform:uppercase;letter-spacing:.35em;font-weight:900;text-align:center;font-size:20px}
+
+/* ---------- home ---------- */
+.home-wrap{width:100%;max-width:440px;display:flex;flex-direction:column;gap:16px;margin:auto 0}
+.logo{text-align:center}
+.logo-icon{font-size:52px;filter:drop-shadow(0 6px 20px rgba(255,61,139,.6));animation:float 3s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-6px) rotate(-6deg)}}
+.logo h1{font-size:30px;line-height:1.15;font-weight:900;letter-spacing:.02em}
+.logo h1 span{background:linear-gradient(90deg,var(--pink),var(--yellow),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent;font-size:40px}
+.logo .tag{color:var(--mute);font-size:13px;margin-top:4px;letter-spacing:.08em}
+.home-wrap .card{display:flex;flex-direction:column;gap:12px}
+.divider{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:12px}
+.divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
+.status{font-size:13px;color:var(--yellow);text-align:center;min-height:18px}
+.foot{text-align:center;color:var(--mute);font-size:11px;opacity:.7}
+
+/* ---------- lobby ---------- */
+.lobby-wrap{width:100%;max-width:560px;display:flex;flex-direction:column;gap:12px;margin:auto 0}
+.room-card{text-align:center;display:flex;flex-direction:column;gap:10px}
+.room-code{font-size:54px;font-weight:900;letter-spacing:.3em;padding-left:.3em;background:linear-gradient(90deg,var(--yellow),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1.1}
+.room-card .row{justify-content:center;flex-wrap:wrap}
+.plist{list-style:none;display:flex;flex-wrap:wrap;gap:8px}
+.plist li{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:700;display:flex;gap:6px;align-items:center}
+.plist li.me{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan) inset}
+.plist li.off{opacity:.45}
+.plist li .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.plist li.off .dot{background:var(--red)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.seg button{background:rgba(0,0,0,.3);border:1.5px solid var(--line);color:var(--txt);border-radius:12px;padding:10px 6px;display:flex;flex-direction:column;gap:3px;align-items:center;transition:.15s}
+.seg button b{font-size:14px}
+.seg button small{font-size:11px;color:var(--mute)}
+.seg button.on{border-color:var(--pink);background:linear-gradient(160deg,rgba(255,61,139,.3),rgba(168,85,247,.25));box-shadow:0 0 18px rgba(255,61,139,.3)}
+.seg button:disabled{cursor:default}
+.seg button:disabled:not(.on){opacity:.45}
+.rules{margin-top:14px;padding-left:18px;color:var(--mute);font-size:12.5px;line-height:1.7}
+.rules b{color:var(--txt)}
+.waiting{text-align:center;color:var(--mute);padding:12px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.45}}
+
+/* ---------- loading ---------- */
+.load-wrap{width:100%;max-width:440px;margin:auto 0;text-align:center;display:flex;flex-direction:column;gap:16px}
+.load-emoji{font-size:64px;animation:spin 2.4s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bar{height:16px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--purple),var(--pink),var(--yellow));transition:width .4s ease;border-radius:99px}
+#loadText{color:var(--mute);font-size:14px;min-height:20px}
+#loadPct{font-size:28px;font-weight:900}
+.load-tip{font-size:12px;color:var(--mute);opacity:.8}
+
+/* ---------- game ---------- */
+#game{flex-direction:column;gap:7px;padding:calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));overflow:hidden}
+.topbar{display:flex;align-items:center;gap:6px;min-height:30px}
+.chip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12.5px;white-space:nowrap}
+.chip b{font-weight:900}
+.chip.myscore{background:linear-gradient(135deg,rgba(255,210,63,.25),rgba(255,138,61,.2));border-color:rgba(255,210,63,.5);font-size:14px}
+.spacer{flex:1}
+.badges{display:flex;gap:4px;overflow:hidden}
+.badge{font-size:11.5px;font-weight:800;border-radius:999px;padding:4px 8px;white-space:nowrap}
+.badge.kind{background:rgba(34,211,238,.18);color:var(--cyan)}
+.badge.sp{background:rgba(168,85,247,.25);color:#e9d5ff}
+.badge.x2{background:linear-gradient(135deg,var(--red),var(--orange));color:#fff;animation:pulse 1s infinite}
+.timerrow{display:flex;align-items:center;gap:8px}
+.timer{flex:1;height:9px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.timer i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--red),var(--yellow),var(--green));border-radius:99px}
+#timeText{font-variant-numeric:tabular-nums;font-weight:800;font-size:13px;min-width:44px;text-align:right}
+.stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.frame{position:relative;height:100%;aspect-ratio:3/4;max-width:100%;border-radius:18px;overflow:hidden;background:#05040c;border:2px solid var(--line);box-shadow:0 10px 40px rgba(0,0,0,.5),0 0 0 4px rgba(168,85,247,.12)}
+.frame.flash-ok{animation:flashOk .8s}
+.frame.flash-bad{animation:flashBad .5s}
+@keyframes flashOk{0%{box-shadow:0 0 0 0 var(--green)}40%{box-shadow:0 0 0 8px var(--green),0 0 50px var(--green)}}
+@keyframes flashBad{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.zoomwrap{position:absolute;inset:0;transition:filter .5s ease,transform .5s ease}
+.zoomwrap.fx-silhouette{filter:grayscale(100%) contrast(250%)}
+.zoomwrap.fx-flip{transform:rotate(180deg)}
+#qImg{width:100%;height:100%;object-fit:cover;display:block;transform:scale(6);filter:blur(6px);will-change:transform,filter;user-select:none;-webkit-user-drag:none}
+#qImg:not([src]){visibility:hidden}
+@keyframes agpZoom{from{transform:scale(6);filter:blur(6px)}to{transform:scale(1);filter:blur(0px)}}
+.overlay{position:absolute;inset:0;background:rgba(8,6,20,.72);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:16px;z-index:5}
+.ov-title{font-size:26px;font-weight:900}
+.ov-sub{color:var(--mute);font-size:14px}
+.ov-num{font-size:96px;font-weight:900;line-height:1;background:linear-gradient(180deg,var(--yellow),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent;animation:pop .5s}
+@keyframes pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
+.ov-badge{font-weight:800;font-size:14px;padding:6px 12px;border-radius:999px;background:rgba(168,85,247,.35);border:1px solid rgba(233,213,255,.4)}
+.ov-badge.x2{background:linear-gradient(135deg,var(--red),var(--orange));border:none}
+.buzzbanner{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:4;background:linear-gradient(135deg,var(--pink),var(--purple));padding:8px 16px;border-radius:999px;font-weight:900;font-size:16px;white-space:nowrap;box-shadow:0 6px 24px rgba(255,61,139,.5);animation:pop .35s}
+.hintbox{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;background:rgba(10,8,25,.82);border:1px solid rgba(255,210,63,.5);color:var(--yellow);border-radius:12px;padding:8px 10px;font-size:13.5px;font-weight:700;animation:pop .35s;line-height:1.4}
+.revealbox{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:40px 14px 14px;background:linear-gradient(180deg,transparent,rgba(5,4,14,.85) 35%,rgba(5,4,14,.96));animation:up .4s}
+@keyframes up{from{transform:translateY(30px);opacity:0}}
+.rv-result{font-size:17px;font-weight:900;margin-bottom:6px}
+.rv-result.ok{color:var(--green)}
+.rv-result.no{color:var(--orange)}
+.rv-jp{font-size:20px;font-weight:900;line-height:1.25}
+.rv-en{font-size:13px;color:var(--mute);margin-top:2px}
+.rv-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.rv-meta span{font-size:11.5px;background:rgba(255,255,255,.12);border-radius:999px;padding:3px 8px}
+.side{display:flex;flex-direction:column;gap:7px;min-height:0}
+.statusline{font-size:12.5px;color:var(--mute);text-align:center;min-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.opt{position:relative;min-height:56px;border-radius:12px;padding:6px 8px 6px 32px;background:rgba(255,255,255,.07);border:1.5px solid var(--line);color:var(--txt);text-align:left;display:flex;align-items:center;transition:.15s;overflow:hidden}
+.opt .num{position:absolute;left:8px;top:50%;transform:translateY(-50%);width:18px;height:18px;border-radius:6px;background:rgba(255,255,255,.12);font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.opt .txt{display:flex;flex-direction:column;min-width:0;gap:1px}
+.opt .jp{font-weight:800;font-size:14.5px;line-height:1.22;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+.opt .en{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.opt:disabled{cursor:default}
+.opt.can{border-color:var(--cyan);background:rgba(34,211,238,.13);box-shadow:0 0 16px rgba(34,211,238,.35);animation:glow 1s infinite alternate}
+.opt.can .num{background:var(--cyan);color:#04212b}
+.opt.can:active{transform:scale(.97)}
+@keyframes glow{to{box-shadow:0 0 4px rgba(34,211,238,.2)}}
+.opt.struck{opacity:.38;filter:grayscale(1)}
+.opt.struck .jp,.opt.struck .en{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:var(--red)}
+.opt.struck:after{content:"✕";position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--red);font-weight:900;font-size:20px}
+.opt.correct{opacity:1;filter:none;border-color:var(--green);background:rgba(46,229,157,.22);box-shadow:0 0 18px rgba(46,229,157,.4)}
+.opt.correct .num{background:var(--green);color:#03281a}
+.buzz{position:relative;height:74px;border:none;border-radius:20px;font-size:27px;font-weight:900;color:#fff;letter-spacing:.06em;
+  background:linear-gradient(135deg,var(--pink),var(--orange));box-shadow:0 6px 0 #a3164f,0 10px 30px rgba(255,61,139,.45);transition:transform .06s,box-shadow .06s;user-select:none;-webkit-user-select:none}
+.buzz:not(:disabled):active,.buzz.pressed{transform:translateY(5px);box-shadow:0 1px 0 #a3164f,0 4px 14px rgba(255,61,139,.45)}
+.buzz:disabled{background:#2e2a4d;box-shadow:0 6px 0 #1c1933;color:#8e89b8;font-size:20px;cursor:default}
+.buzz.answering:disabled{background:linear-gradient(135deg,#06b6d4,var(--green));box-shadow:0 6px 0 #047857;color:#03281a;font-size:22px;animation:pulse .8s infinite}
+.buzz.locked:disabled{background:#3b1f2b;box-shadow:0 6px 0 #26121a;color:#ff9aa6}
+.buzz .kbd{position:absolute;right:12px;bottom:8px;font-size:10px;font-weight:700;border:1px solid rgba(255,255,255,.5);border-radius:5px;padding:1px 5px;opacity:.8;letter-spacing:0}
+@media (hover:none){.buzz .kbd{display:none}}
+.scorestrip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;min-height:30px}
+.scorestrip::-webkit-scrollbar{display:none}
+.pchip{flex:0 0 auto;display:flex;align-items:center;gap:5px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 10px 4px 4px;font-size:12.5px;transition:.2s}
+.pchip .rk{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900}
+.pchip:nth-child(1) .rk{background:var(--yellow);color:#3a2a00}
+.pchip .nm{max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pchip b{color:var(--yellow)}
+.pchip.me{border-color:var(--cyan)}
+.pchip.off{opacity:.4}
+.pchip.lock{opacity:.6}
+.pchip.buzzing{border-color:var(--pink);box-shadow:0 0 12px rgba(255,61,139,.6)}
+.pchip .ic{font-size:11px}
+
+@media (max-height:700px){
+  .opt{min-height:48px}.opt .jp{font-size:13.5px;-webkit-line-clamp:1}
+  .buzz{height:62px;font-size:24px}
+  .statusline{display:none}
+}
+@media (max-height:560px){
+  .opt{min-height:42px}.opt .en{display:none}
+  .buzz{height:54px;font-size:21px}
+}
+
+/* desktop */
+@media (min-width:900px){
+  #game{display:grid;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"top top" "timer timer" "stage side";gap:12px 20px;padding:16px 24px}
+  .topbar{grid-area:top}.timerrow{grid-area:timer}.stage{grid-area:stage}
+  .side{grid-area:side;justify-content:center;gap:10px}
+  .options{grid-template-columns:1fr}
+  .opt{min-height:62px}.opt .jp{font-size:16px}.opt .en{font-size:12px}
+  .buzz{height:90px;font-size:32px}
+  .statusline{display:block;font-size:14px}
+  .scorestrip{flex-direction:column;overflow-y:auto;max-height:30vh}
+  .pchip{border-radius:12px;padding:6px 10px 6px 6px}
+  .pchip .nm{max-width:none;flex:1}
+  .ov-num{font-size:140px}
+}
+
+/* ---------- end ---------- */
+.end-wrap{width:100%;max-width:520px;margin:auto 0;display:flex;flex-direction:column;gap:14px;text-align:center}
+.end-wrap h2{font-size:30px;font-weight:900}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:10px;margin-top:10px}
+.pod{flex:1;max-width:140px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.pod .medal{font-size:36px}
+.pod .pn{font-weight:900;font-size:15px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pod .ps{color:var(--yellow);font-weight:900}
+.pod .blk{width:100%;border-radius:12px 12px 0 0;background:linear-gradient(180deg,rgba(255,61,139,.55),rgba(168,85,247,.25));border:1px solid var(--line)}
+.pod.p1 .blk{height:120px;background:linear-gradient(180deg,rgba(255,210,63,.7),rgba(255,138,61,.25))}
+.pod.p2 .blk{height:84px}
+.pod.p3 .blk{height:60px}
+.ranklist{list-style:none;display:flex;flex-direction:column;gap:6px;text-align:left}
+.ranklist li{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-weight:700}
+.ranklist li .r{width:26px;color:var(--mute)}
+.ranklist li .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ranklist li .s{color:var(--yellow);font-weight:900}
+.ranklist li.me{border-color:var(--cyan)}
+
+/* ---------- toast & reconnect ---------- */
+#toasts{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:100;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;width:92%;max-width:420px}
+.toast{background:rgba(20,16,44,.95);border:1px solid var(--line);padding:9px 14px;border-radius:12px;font-size:13.5px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.4);animation:pop .3s;transition:opacity .4s,transform .4s;text-align:center}
+.toast.ok{border-color:var(--green)}
+.toast.err{border-color:var(--red);color:#ffc2c8}
+.toast.out{opacity:0;transform:translateY(-10px)}
+#reconnectBar{position:fixed;left:0;right:0;bottom:0;z-index:90;background:linear-gradient(135deg,#7c2d12,#9d174d);padding:12px 14px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px}
+#reconnectBar span{flex:1}
+#reconnectBar button{padding:8px 12px;font-size:13px}
+</style>
+</head>
+<body>
+
+<div id="toasts"></div>
+<div id="reconnectBar" hidden><span id="reconnectText">連線中斷，自動重新連線中…</span><button class="btn ghost" id="btnGiveUp" style="color:#fff">回首頁</button></div>
+
+<!-- ======================= HOME ======================= -->
+<section id="home" class="screen active">
+  <div class="home-wrap">
+    <div class="logo">
+      <div class="logo-icon">🔍</div>
+      <h1>動漫局部放大<br><span>猜猜樂</span></h1>
+      <p class="tag">ZOOM · BUZZ · GUESS — 多人派對連線版</p>
+    </div>
+    <div class="card">
+      <label class="lbl" for="inName">你的暱稱（斷線重連請用相同暱稱）</label>
+      <input id="inName" maxlength="12" placeholder="輸入暱稱（最多 12 字）" autocomplete="off">
+      <button id="btnCreate" class="btn primary big">🎉 建立房間（我當房主也一起玩）</button>
+      <div class="divider"><span>或加入朋友的房間</span></div>
+      <div class="row">
+        <input id="inRoom" class="code-input" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="btnJoin" class="btn cyan" style="min-width:96px">加入</button>
+      </div>
+      <button id="btnRejoin" class="btn ghost" hidden></button>
+      <div id="homeStatus" class="status"></div>
+    </div>
+    <p class="foot">圖庫：Jikan API v4（MyAnimeList）· 連線：PeerJS 點對點（免伺服器）</p>
+  </div>
+</section>
+
+<!-- ======================= LOBBY ======================= -->
+<section id="lobby" class="screen">
+  <div class="lobby-wrap">
+    <div class="card room-card">
+      <div class="lbl" style="margin:0">房間號碼</div>
+      <div class="room-code" id="roomCode">----</div>
+      <div class="row">
+        <button id="btnCopyLink" class="btn cyan">🔗 複製邀請連結</button>
+        <button id="btnCopyCode" class="btn ghost">複製房號</button>
+      </div>
+      <p class="mini" id="hostTip"></p>
+    </div>
+    <div class="card">
+      <div class="card-h">👥 玩家 <span class="mini" id="pCount"></span></div>
+      <ul id="lobbyPlayers" class="plist"></ul>
+    </div>
+    <div class="card">
+      <div class="card-h">🎮 本局模式 <span class="mini" id="setTip"></span></div>
+      <div class="seg" id="modeSeg">
+        <button data-mode="anime"><b>🎬 猜作品</b><small>動畫海報</small></button>
+        <button data-mode="char"><b>🧑‍🎤 猜角色</b><small>立繪 / 頭像</small></button>
+        <button data-mode="mix"><b>🌀 綜合大亂鬥</b><small>作品＋角色</small></button>
+      </div>
+      <div class="card-h" style="margin-top:14px">🔥 難度（熱門範圍）</div>
+      <div class="seg" id="diffSeg">
+        <button data-diff="100"><b>入門大眾</b><small>Top 1～100</small></button>
+        <button data-diff="250"><b>進階宅度</b><small>Top 1～250</small></button>
+        <button data-diff="500"><b>地獄盲盒</b><small>Top 1～500</small></button>
+      </div>
+      <ul class="rules">
+        <li>每局 <b>15 題</b>，圖片從 <b>6 倍放大＋模糊</b> 在 15 秒內慢慢縮回原圖。</li>
+        <li>按 <b>搶答</b>（電腦可按 <b>空白鍵</b>）後 5 秒內四選一（電腦可按 1～4）。</li>
+        <li>答對 <b>+100</b>；答錯/超時 <b>-50</b> 並鎖定本題，其他人可補槍。</li>
+        <li>第 8 秒還沒人搶答會跳 <b>💡 提示</b>；隨機出現 <b>剪影 / 顛倒</b> 特殊回合。</li>
+        <li>最後 3 題 <b>分數雙倍</b>（+200 / -100）！</li>
+      </ul>
+    </div>
+    <button id="btnStart" class="btn primary big">🚀 開始遊戲</button>
+    <div id="waitHost" class="waiting">等待房主開始遊戲…</div>
+    <button id="btnLeaveLobby" class="btn ghost">離開房間</button>
+  </div>
+</section>
+
+<!-- ======================= LOADING ======================= -->
+<section id="loading" class="screen">
+  <div class="load-wrap">
+    <div><span class="load-emoji">🌀</span></div>
+    <div style="font-size:22px;font-weight:900">正在從 MyAnimeList 抽題…</div>
+    <div class="bar"><i id="loadFill"></i></div>
+    <div id="loadPct">0%</div>
+    <div id="loadText">準備中…</div>
+    <div class="load-tip">為避免 API 限流，每次請求間隔 0.45 秒，請稍候</div>
+  </div>
+</section>
+
+<!-- ======================= GAME ======================= -->
+<section id="game" class="screen">
+  <header class="topbar">
+    <span class="chip">#<b id="gRoom">----</b></span>
+    <span class="chip">Q <b id="qNum">1/15</b></span>
+    <span id="badges" class="badges"></span>
+    <span class="spacer"></span>
+    <span class="chip myscore">💎 <b id="myScore">0</b></span>
+  </header>
+  <div class="timerrow"><div class="timer"><i id="timerFill"></i></div><span id="timeText">15.0s</span></div>
+  <div class="stage">
+    <div class="frame" id="frame">
+      <div class="zoomwrap" id="zoomWrap"><img id="qImg" alt="" referrerpolicy="no-referrer" draggable="false"></div>
+      <div class="buzzbanner" id="buzzBanner" hidden></div>
+      <div class="hintbox" id="hintBox" hidden></div>
+      <div class="revealbox" id="revealBox" hidden></div>
+      <div class="overlay" id="overlay" hidden></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="statusline" id="statusLine"></div>
+    <div class="options" id="options"></div>
+    <button class="buzz" id="buzzBtn" disabled><span class="bt">準備中…</span></button>
+    <div class="scorestrip" id="scoreStrip"></div>
+  </div>
+</section>
+
+<!-- ======================= END ======================= -->
+<section id="end" class="screen">
+  <div class="end-wrap">
+    <h2>🏆 最終排行</h2>
+    <div class="podium" id="podium"></div>
+    <ol class="ranklist" id="rankList"></ol>
+    <button id="btnAgain" class="btn primary big">🔁 再來一局</button>
+    <div id="waitAgain" class="waiting">等待房主決定是否再來一局…</div>
+    <button id="btnLeaveEnd" class="btn ghost">離開房間</button>
+  </div>
+</section>
+
+<script>
+'use strict';
+/* =====================================================================
+   常數與工具
+   ===================================================================== */
+const DUR = 15;              // 每題放大縮小動畫秒數
+const ANSWER_MS = 5000;      // 搶答後作答時間
+const TOTAL_Q = 15;          // 每局題數
+const HINT_AT = 8;           // 第幾秒出提示
+const JIKAN_GAP = 450;       // Jikan 請求間隔
+const PEER_PREFIX = 'agparty-v1-';
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const RECENT_KEY = 'agp_recent_v1';
+const LAST_KEY = 'agp_last_v1';
+const NAME_KEY = 'agp_name_v1';
+const GAME_PHASES = ['prep', 'countdown', 'playing', 'buzzed', 'reveal'];
+
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const range = (a, b) => { const r = []; for (let i = a; i <= b; i++) r.push(i); return r; };
+function shuffle(arr) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function genCode() { let s = ''; for (let i = 0; i < 4; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; return s; }
+function cleanName(n) { return String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12); }
+function nameLen(s) { return Array.from(String(s || '').replace(/[\s・·,，、.．=＝]/g, '')).length; }
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+function toast(text, kind) {
+  const box = $('#toasts');
+  const el = document.createElement('div');
+  el.className = 'toast ' + (kind || '');
+  el.textContent = text;
+  box.appendChild(el);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => el.classList.add('out'), 2600);
+  setTimeout(() => el.remove(), 3100);
+}
+
+function showScreen(id) {
+  $$('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+}
+
+/* ---------- 音效（WebAudio 小嗶聲） ---------- */
+let actx = null;
+function beep(freq, dur, type, vol) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.12, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch (e) { /* ignore */ }
+}
+const sfx = {
+  buzz() { beep(880, 0.08, 'square', 0.08); setTimeout(() => beep(1320, 0.14, 'square', 0.08), 80); },
+  right() { beep(660, 0.1); setTimeout(() => beep(880, 0.1), 100); setTimeout(() => beep(1320, 0.22), 200); },
+  wrong() { beep(200, 0.35, 'sawtooth', 0.07); },
+  tick() { beep(520, 0.06, 'triangle', 0.08); },
+  go() { beep(1046, 0.22, 'triangle', 0.12); },
+  end() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.2, 'triangle', 0.1), i * 130)); }
+};
+
+/* ---------- 近期題目紀錄（防重複） ---------- */
+function loadRecent() {
+  try { const a = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function saveRecent(keys) {
+  const old = loadRecent().filter(k => !keys.includes(k));
+  const merged = keys.concat(old).slice(0, 400);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(merged)); } catch (e) { /* ignore */ }
+}
+
+/* =====================================================================
+   Jikan API 題庫
+   ===================================================================== */
+async function jikanGet(url, onRetry, tries) {
+  tries = tries || 4;
+  let lastErr = null;
+  for (let a = 0; a < tries; a++) {
+    try {
+      const r = await fetch(url);
+      if (r.status === 429 || r.status >= 500) {
+        lastErr = new Error('HTTP ' + r.status);
+        if (onRetry) onRetry(a + 1, r.status);
+        await sleep(1000 * (a + 1) + Math.random() * 400);
+        continue;
+      }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (e) {
+      lastErr = e;
+      if (onRetry) onRetry(a + 1, 0);
+      await sleep(900 * (a + 1));
+    }
+  }
+  throw lastErr || new Error('fetch failed');
+}
+
+function normAnime(raw) {
+  if (!raw || !raw.mal_id) return null;
+  const im = raw.images || {};
+  const img = (im.jpg && (im.jpg.large_image_url || im.jpg.image_url)) || (im.webp && (im.webp.large_image_url || im.webp.image_url));
+  if (!img || /questionmark|na\.gif/i.test(img)) return null;
+  if (/Rx|Hentai/i.test(raw.rating || '')) return null;
+  const en = raw.title || raw.title_english || '';
+  const jp = (raw.title_japanese || '').trim() || en;
+  if (!en && !jp) return null;
+  let year = raw.year || null;
+  if (!year && raw.aired && raw.aired.prop && raw.aired.prop.from) year = raw.aired.prop.from.year || null;
+  return {
+    kind: 'anime', id: raw.mal_id, key: 'a:' + raw.mal_id, img, jp, en,
+    year,
+    genres: (raw.genres || []).map(g => g.name),
+    themes: (raw.themes || []).map(g => g.name),
+    popularity: raw.popularity || 9999,
+    type: raw.type || '',
+    episodes: raw.episodes || null,
+    score: raw.score || null,
+    studios: (raw.studios || []).map(s => s.name)
+  };
+}
+
+function normChar(raw) {
+  if (!raw || !raw.mal_id) return null;
+  const im = raw.images || {};
+  const img = (im.jpg && im.jpg.image_url) || (im.webp && im.webp.image_url);
+  if (!img || /questionmark/i.test(img)) return null;
+  const en = (raw.name || '').trim();
+  const jp = (raw.name_kanji || '').trim() || en;
+  if (!en && !jp) return null;
+  return {
+    kind: 'char', id: raw.mal_id, key: 'c:' + raw.mal_id, img, jp, en,
+    nicknames: raw.nicknames || [],
+    favorites: raw.favorites || 0,
+    fromAnime: null
+  };
+}
+
+function franchiseKey(x) {
+  const base = String(x.en || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ');
+  return base;
+}
+function sameNameish(a, b) {
+  const n = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+  return n(a.jp) === n(b.jp) || n(a.en) === n(b.en);
+}
+
+function pickDistractors(ans, pool) {
+  const others = pool.filter(x => x.key !== ans.key && !sameNameish(x, ans));
+  let scored;
+  if (ans.kind === 'anime') {
+    const ag = new Set(ans.genres);
+    scored = others.map(x => {
+      const overlap = Math.min(3, x.genres.filter(g => ag.has(g)).length);
+      const popDiff = Math.abs((x.popularity || 9999) - (ans.popularity || 9999));
+      const closeness = 1 - Math.min(popDiff, 300) / 300;
+      return { x, s: overlap * 1.5 + closeness * 2 + Math.random() * 1.6 };
+    });
+  } else {
+    scored = others.map(x => {
+      const favDiff = Math.abs(Math.log10((x.favorites || 1) + 1) - Math.log10((ans.favorites || 1) + 1));
+      return { x, s: (1 - Math.min(favDiff, 1)) + Math.random() * 2 };
+    });
+  }
+  scored.sort((a, b) => b.s - a.s);
+  const picked = [];
+  const ansFr = franchiseKey(ans);
+  const tryPick = (strict) => {
+    for (const { x } of scored) {
+      if (picked.length >= 3) break;
+      if (picked.includes(x)) continue;
+      if (picked.some(p => sameNameish(p, x))) continue;
+      if (strict && ans.kind === 'anime') {
+        const fr = franchiseKey(x);
+        if (fr && fr === ansFr) continue;
+        if (picked.some(p => franchiseKey(p) === fr)) continue;
+      }
+      picked.push(x);
+    }
+  };
+  tryPick(true);
+  if (picked.length < 3) tryPick(false);
+  return picked;
+}
+
+async function buildQuestions(settings, progress) {
+  const maxPage = Math.max(1, Math.round(settings.diff / 25));
+  const pickPages = n => shuffle(range(1, maxPage)).slice(0, Math.min(n, maxPage));
+  const plan = [];
+  if (settings.mode === 'anime') pickPages(3).forEach(p => plan.push({ kind: 'anime', page: p }));
+  else if (settings.mode === 'char') pickPages(3).forEach(p => plan.push({ kind: 'char', page: p }));
+  else {
+    pickPages(2).forEach(p => plan.push({ kind: 'anime', page: p }));
+    pickPages(2).forEach(p => plan.push({ kind: 'char', page: p }));
+  }
+
+  const pools = { anime: [], char: [] };
+  const seen = new Set();
+  const usedPages = { anime: new Set(), char: new Set() };
+  let reqCount = 0;
+
+  const fetchPage = async (kind, page, label) => {
+    if (reqCount > 0) await sleep(JIKAN_GAP);
+    reqCount++;
+    usedPages[kind].add(page);
+    const url = kind === 'anime'
+      ? `https://api.jikan.moe/v4/top/anime?filter=bypopularity&page=${page}`
+      : `https://api.jikan.moe/v4/top/characters?page=${page}`;
+    try {
+      const json = await jikanGet(url, (n, st) => progress(null, `${label}（${st === 429 ? '被限流' : '連線不穩'}，第 ${n} 次重試…）`));
+      for (const raw of (json.data || [])) {
+        const it = kind === 'anime' ? normAnime(raw) : normChar(raw);
+        if (it && !seen.has(it.key)) { seen.add(it.key); pools[kind].push(it); }
+      }
+    } catch (e) {
+      console.warn('Jikan fetch failed', url, e);
+    }
+  };
+
+  for (let i = 0; i < plan.length; i++) {
+    const { kind, page } = plan[i];
+    const label = `抓取${kind === 'anime' ? '熱門動畫' : '人氣角色'}（第 ${page} 頁）${i + 1}/${plan.length}`;
+    progress(Math.round(5 + i / plan.length * 75), label);
+    await fetchPage(kind, page, label);
+  }
+
+  // 資料不足時補抓
+  const needKinds = settings.mode === 'mix' ? ['anime', 'char'] : [settings.mode];
+  for (const kind of needKinds) {
+    let extra = 0;
+    const want = settings.mode === 'mix' ? 12 : TOTAL_Q + 3;
+    while (pools[kind].length < want && extra < 2) {
+      const remain = range(1, maxPage).filter(p => !usedPages[kind].has(p));
+      const page = remain.length ? remain[Math.floor(Math.random() * remain.length)] : 1;
+      if (!remain.length && usedPages[kind].has(1)) break;
+      const label = `補抓${kind === 'anime' ? '動畫' : '角色'}資料（第 ${page} 頁）`;
+      progress(85, label);
+      await fetchPage(kind, page, label);
+      extra++;
+    }
+  }
+
+  progress(92, '組合題目與干擾選項中…');
+  const A = pools.anime, Ch = pools.char;
+  let kinds = [];
+  if (settings.mode === 'anime') {
+    if (A.length < 4) throw new Error('動畫資料不足');
+    kinds = Array(Math.min(TOTAL_Q, A.length)).fill('anime');
+  } else if (settings.mode === 'char') {
+    if (Ch.length < 4) throw new Error('角色資料不足');
+    kinds = Array(Math.min(TOTAL_Q, Ch.length)).fill('char');
+  } else {
+    let na = randInt(6, 9), nc = TOTAL_Q - na;
+    if (A.length < 4 && Ch.length < 4) throw new Error('資料不足');
+    if (A.length < 4) { na = 0; nc = TOTAL_Q; }
+    if (Ch.length < 4) { nc = 0; na = TOTAL_Q; }
+    na = Math.min(na, A.length); nc = Math.min(nc, Ch.length);
+    kinds = shuffle(Array(na).fill('anime').concat(Array(nc).fill('char')));
+  }
+
+  const recent = new Set(loadRecent());
+  const pickAnswers = (pool, n) => {
+    const fresh = shuffle(pool.filter(x => !recent.has(x.key)));
+    const old = shuffle(pool.filter(x => recent.has(x.key)));
+    return fresh.concat(old).slice(0, n);
+  };
+  const ansA = pickAnswers(A, kinds.filter(k => k === 'anime').length);
+  const ansC = pickAnswers(Ch, kinds.filter(k => k === 'char').length);
+  let ia = 0, ic = 0;
+  const n = kinds.length;
+
+  // 特殊回合（2~3 題，避開第 1 題）
+  const spCount = n >= 6 ? randInt(2, 3) : (n >= 3 ? 1 : 0);
+  const spIdx = shuffle(range(1, n - 1)).slice(0, spCount);
+
+  const questions = kinds.map((k, i) => {
+    const ans = k === 'anime' ? ansA[ia++] : ansC[ic++];
+    const pool = k === 'anime' ? A : Ch;
+    const ds = pickDistractors(ans, pool);
+    const opts = shuffle([ans].concat(ds));
+    const q = Object.assign({}, ans, {
+      qi: i,
+      total: n,
+      origin: [randInt(25, 75), randInt(25, 75)],
+      special: spIdx.includes(i) ? (Math.random() < 0.5 ? 'silhouette' : 'flip') : null,
+      double: i >= n - 3,
+      options: opts.map(o => ({ jp: o.jp, en: o.en })),
+      correct: opts.indexOf(ans)
+    });
+    q.genres = (ans.genres || []).slice();
+    q.themes = (ans.themes || []).slice();
+    q.nicknames = (ans.nicknames || []).slice();
+    return q;
+  });
+
+  saveRecent(questions.map(q => q.key));
+  progress(98, `完成！共 ${questions.length} 題`);
+  return questions;
+}
+
+/* 背景補抓角色所屬作品（給提示用，不阻塞開局） */
+async function fetchCharHints(questions, gameId) {
+  for (const q of questions) {
+    if (H.gameId !== gameId) return;
+    if (q.kind !== 'char' || q.fromAnime) continue;
+    await sleep(JIKAN_GAP + 100);
+    if (H.gameId !== gameId) return;
+    try {
+      const json = await jikanGet(`https://api.jikan.moe/v4/characters/${q.id}/anime`, null, 2);
+      const list = json.data || [];
+      const main = list.find(x => x.role === 'Main') || list[0];
+      if (main && main.anime) q.fromAnime = main.anime.title;
+    } catch (e) { /* ignore */ }
+  }
+}
+
+function makeHint(q) {
+  if (q.kind === 'anime') {
+    const tags = (q.genres.length ? q.genres : q.themes).slice(0, 3);
+    return `💡 提示：📅 ${q.year ? q.year + ' 年' : '年份不明'} ｜ 🏷 ${tags.length ? tags.join(' / ') : '無類型標籤'}${q.type ? ' ｜ ' + q.type : ''}`;
+  }
+  const parts = [];
+  if (q.fromAnime) parts.push(`📺 出自《${q.fromAnime}》`);
+  parts.push(`✏️ 名字共 ${nameLen(q.jp)} 個字`);
+  if (!q.fromAnime && q.nicknames.length) parts.push(`暱稱 ${nameLen(q.nicknames[0])} 個字`);
+  return '💡 提示：' + parts.join(' ｜ ');
+}
+
+function revealInfo(q) {
+  const meta = [];
+  if (q.kind === 'anime') {
+    if (q.type) meta.push(q.type + (q.episodes ? ` · ${q.episodes} 話` : ''));
+    if (q.year) meta.push(q.year + ' 年');
+    if (q.score) meta.push('★ ' + q.score);
+    if (q.genres.length) meta.push(q.genres.slice(0, 3).join(' / '));
+    if (q.studios.length) meta.push(q.studios[0]);
+  } else {
+    if (q.fromAnime) meta.push('出自《' + q.fromAnime + '》');
+    meta.push('❤ ' + Number(q.favorites || 0).toLocaleString() + ' 人收藏');
+    if (q.nicknames.length) meta.push('暱稱：' + q.nicknames.slice(0, 2).join('、'));
+  }
+  return { jp: q.jp, en: q.en, meta, kind: q.kind };
+}
+
+/* =====================================================================
+   房主（Host）—— 權威狀態
+   ===================================================================== */
+const H = {
+  active: false, peer: null, code: '', hostName: '',
+  players: {},                 // name -> {name, score, conn, online, isHost, lastSeen}
+  settings: { mode: 'anime', diff: 100 },
+  phase: 'lobby',
+  questions: [], qi: -1, q: null,
+  struck: [], locked: new Set(), buzzer: null,
+  baseElapsed: 0, runStart: 0, running: false,
+  answerDeadline: 0, hintSent: false, hint: '',
+  loaded: new Set(), step: 0, gameId: 0,
+  loading: { pct: 0, text: '' }, lastReveal: null, ranking: null,
+  tickTimer: null, lastPeerCheck: 0
+};
+
+function hostElapsed() {
+  return Math.min(DUR, H.running ? H.baseElapsed + (Date.now() - H.runStart) / 1000 : H.baseElapsed);
+}
+function playersPublic() {
+  return Object.values(H.players).map(p => ({ name: p.name, score: p.score, online: p.online, isHost: p.isHost }));
+}
+function rankingList() {
+  return playersPublic().sort((a, b) => b.score - a.score);
+}
+function pubQ(q) {
+  if (!q) return null;
+  return { qi: q.qi, total: q.total, kind: q.kind, img: q.img, origin: q.origin, special: q.special, double: q.double, options: q.options };
+}
+function mult() { return H.q && H.q.double ? 2 : 1; }
+
+function broadcast(msg) {
+  for (const p of Object.values(H.players)) {
+    if (p.isHost) continue;
+    if (p.conn && p.conn.open) { try { p.conn.send(msg); } catch (e) { /* ignore */ } }
+  }
+  onServerMsg(clone(msg));
+}
+function sendTo(name, msg) {
+  const p = H.players[name];
+  if (!p) return;
+  if (p.isHost) { onServerMsg(clone(msg)); return; }
+  if (p.conn && p.conn.open) { try { p.conn.send(msg); } catch (e) { /* ignore */ } }
+}
+function hostBroadcastPlayers() {
+  broadcast({ t: 'players', list: playersPublic(), locked: Array.from(H.locked), buzzer: H.buzzer });
+}
+function snapshot() {
+  return {
+    t: 'sync', room: H.code, settings: H.settings, phase: H.phase,
+    players: playersPublic(),
+    q: GAME_PHASES.includes(H.phase) ? pubQ(H.q) : null,
+    struck: H.struck, locked: Array.from(H.locked), buzzer: H.buzzer,
+    elapsed: hostElapsed(), running: H.running,
+    answerLeft: Math.max(0, H.answerDeadline - Date.now()),
+    hint: H.hint, reveal: H.lastReveal,
+    ranking: H.phase === 'end' ? rankingList() : null,
+    loading: H.loading
+  };
+}
+
+function hostCreate(name) {
+  H.hostName = name;
+  H.players = {};
+  H.players[name] = { name, score: 0, conn: null, online: true, isHost: true, lastSeen: Date.now() };
+  C.name = name; C.isHost = true;
+  setHomeBusy(true, '建立房間中…');
+  tryOpenHostPeer(0);
+}
+
+function tryOpenHostPeer(attempt) {
+  const code = genCode();
+  const peer = new Peer(PEER_PREFIX + code, { debug: 1 });
+  let opened = false;
+  peer.on('open', () => {
+    opened = true;
+    H.peer = peer; H.code = code; H.active = true; H.phase = 'lobby';
+    C.room = code; C.joined = true; C.everJoined = true;
+    setHomeBusy(false, '');
+    startHostTick();
+    sendTo(H.hostName, snapshot());
+    toast(`房間 ${code} 建立成功！把房號或連結丟給朋友吧`, 'ok');
+  });
+  peer.on('error', err => {
+    console.warn('host peer error', err.type, err);
+    if (!opened) {
+      try { peer.destroy(); } catch (e) { /* ignore */ }
+      if (err.type === 'unavailable-id' && attempt < 6) { tryOpenHostPeer(attempt + 1); return; }
+      setHomeBusy(false, '');
+      toast('建立房間失敗：' + (err.type || err.message) + '，請稍後再試', 'err');
+      C.isHost = false;
+      return;
+    }
+  });
+  peer.on('disconnected', () => {
+    // 與信令伺服器斷線（已建立的 P2P 連線不受影響），嘗試重連以保留房號讓新玩家/重連者加入
+    setTimeout(() => {
+      if (!peer.destroyed && peer.disconnected) { try { peer.reconnect(); } catch (e) { /* ignore */ } }
+    }, 1500);
+  });
+  peer.on('connection', conn => hostSetupConn(conn));
+}
+
+function hostSetupConn(conn) {
+  conn.on('data', d => {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'join') { hostJoin(conn, d.name); return; }
+    const name = conn._agpName;
+    if (!name) return;
+    const p = H.players[name];
+    if (!p || p.conn !== conn) return;
+    p.lastSeen = Date.now();
+    if (!p.online) { p.online = true; hostBroadcastPlayers(); }
+    hostHandle(name, d);
+  });
+  conn.on('close', () => hostConnGone(conn));
+  conn.on('error', () => hostConnGone(conn));
+}
+
+function hostJoin(conn, rawName) {
+  const name = cleanName(rawName);
+  if (!name) { try { conn.send({ t: 'error', text: '暱稱無效', fatal: true }); } catch (e) { /* ignore */ } return; }
+  if (name === H.hostName) {
+    try { conn.send({ t: 'error', text: '這個暱稱房主正在使用，請換一個', fatal: true }); } catch (e) { /* ignore */ }
+    setTimeout(() => { try { conn.close(); } catch (e) { /* ignore */ } }, 600);
+    return;
+  }
+  let p = H.players[name];
+  let resumed = false;
+  if (p) {
+    if (p.conn && p.conn !== conn) {
+      const old = p.conn;
+      p.conn = null;
+      try { old.send({ t: 'kicked', text: '此暱稱已從其他裝置/分頁重新連線' }); } catch (e) { /* ignore */ }
+      setTimeout(() => { try { old.close(); } catch (e) { /* ignore */ } }, 400);
+    }
+    resumed = true;
+  } else {
+    if (Object.keys(H.players).length >= 20) {
+      try { conn.send({ t: 'error', text: '房間已滿（最多 20 人）', fatal: true }); } catch (e) { /* ignore */ }
+      return;
+    }
+    p = H.players[name] = { name, score: 0, conn: null, online: true, isHost: false, lastSeen: Date.now() };
+  }
+  p.conn = conn; p.online = true; p.lastSeen = Date.now();
+  conn._agpName = name;
+  try {
+    conn.send({ t: 'welcome', name, room: H.code, resumed, score: p.score });
+    conn.send(snapshot());
+  } catch (e) { /* ignore */ }
+  hostBroadcastPlayers();
+  broadcast({ t: 'toast', text: resumed ? `🔌 ${name} 重新連線（${p.score} 分）` : `👋 ${name} 加入了房間` });
+  if (H.phase === 'prep') hostCheckLoaded();
+}
+
+function hostConnGone(conn) {
+  const name = conn._agpName;
+  if (!name) return;
+  const p = H.players[name];
+  if (p && p.conn === conn) {
+    p.conn = null;
+    p.online = false;
+    hostBroadcastPlayers();
+    broadcast({ t: 'toast', text: `📴 ${name} 斷線了（用同暱稱可回來）` });
+    hostAfterOffline();
+  }
+}
+
+function hostAfterOffline() {
+  if (H.phase === 'prep') hostCheckLoaded();
+  if (H.phase === 'playing') {
+    const eligible = Object.values(H.players).filter(p => p.online && !H.locked.has(p.name));
+    if (!eligible.length) hostReveal(null, 0, 'alllocked');
+  }
+}
+
+function startHostTick() {
+  clearInterval(H.tickTimer);
+  H.tickTimer = setInterval(hostTick, 100);
+}
+
+function hostTick() {
+  const now = Date.now();
+  // 在線偵測：超過 12 秒沒任何訊息視為斷線
+  let changed = false;
+  for (const p of Object.values(H.players)) {
+    if (p.isHost || !p.online) continue;
+    if (now - p.lastSeen > 12000) {
+      p.online = false;
+      const c = p.conn; p.conn = null;
+      if (c) { try { c.close(); } catch (e) { /* ignore */ } }
+      changed = true;
+      broadcast({ t: 'toast', text: `📴 ${p.name} 連線逾時（用同暱稱可回來）` });
+    }
+  }
+  if (changed) { hostBroadcastPlayers(); hostAfterOffline(); }
+
+  // 信令伺服器保活
+  if (now - H.lastPeerCheck > 5000) {
+    H.lastPeerCheck = now;
+    if (H.peer && !H.peer.destroyed && H.peer.disconnected) { try { H.peer.reconnect(); } catch (e) { /* ignore */ } }
+  }
+
+  if (H.phase === 'playing') {
+    const e = hostElapsed();
+    if (!H.hintSent && e >= HINT_AT) {
+      H.hintSent = true;
+      H.hint = makeHint(H.q);
+      broadcast({ t: 'hint', text: H.hint });
+    }
+    if (e >= DUR) hostReveal(null, 0, 'timeup');
+  } else if (H.phase === 'buzzed') {
+    if (now >= H.answerDeadline) hostWrong(H.buzzer, -1);
+  }
+}
+
+function hostHandle(name, d) {
+  switch (d.t) {
+    case 'ping':
+      sendTo(name, { t: 'pong' });
+      break;
+    case 'loaded':
+      if (H.phase === 'prep' && d.qi === H.qi) { H.loaded.add(name); hostCheckLoaded(); }
+      break;
+    case 'buzz':
+      hostBuzz(name, d.qi);
+      break;
+    case 'answer':
+      hostAnswer(name, d.qi, d.idx);
+      break;
+    case 'settings':
+      if (name !== H.hostName || H.phase !== 'lobby' || !d.settings) return;
+      if (['anime', 'char', 'mix'].includes(d.settings.mode)) H.settings.mode = d.settings.mode;
+      if ([100, 250, 500].includes(Number(d.settings.diff))) H.settings.diff = Number(d.settings.diff);
+      broadcast({ t: 'settings', settings: H.settings });
+      break;
+    case 'start':
+      if (name === H.hostName) hostStartGame();
+      break;
+    case 'again':
+      if (name === H.hostName) hostBackToLobby();
+      break;
+    default:
+      break;
+  }
+}
+
+async function hostStartGame() {
+  if (H.phase !== 'lobby') return;
+  const gameId = ++H.gameId;
+  H.step++;
+  for (const p of Object.values(H.players)) p.score = 0;
+  H.phase = 'loading';
+  H.q = null; H.lastReveal = null;
+  H.loading = { pct: 2, text: '準備題庫…' };
+  broadcast({ t: 'loading', pct: 2, text: '準備題庫…' });
+  hostBroadcastPlayers();
+  try {
+    const qs = await buildQuestions(H.settings, (pct, text) => {
+      if (gameId !== H.gameId) return;
+      if (pct == null) pct = H.loading.pct;
+      H.loading = { pct, text };
+      broadcast({ t: 'loading', pct, text });
+    });
+    if (gameId !== H.gameId) return;
+    H.questions = qs;
+    H.qi = -1;
+    fetchCharHints(qs, gameId);
+    H.loading = { pct: 100, text: '題庫完成！即將開始 🎉' };
+    broadcast({ t: 'loading', pct: 100, text: H.loading.text });
+    await sleep(800);
+    if (gameId !== H.gameId) return;
+    hostNextQuestion();
+  } catch (err) {
+    console.error(err);
+    if (gameId !== H.gameId) return;
+    H.phase = 'lobby';
+    broadcast({ t: 'lobby', settings: H.settings });
+    broadcast({ t: 'toast', text: '題庫抓取失敗：' + (err.message || err) + '，請稍後再按開始', kind: 'err' });
+  }
+}
+
+function hostNextQuestion() {
+  H.qi++;
+  if (H.qi >= H.questions.length) { hostEnd(); return; }
+  const q = H.questions[H.qi];
+  H.q = q;
+  H.struck = []; H.locked = new Set(); H.buzzer = null;
+  H.baseElapsed = 0; H.running = false; H.hintSent = false; H.hint = '';
+  H.loaded = new Set(); H.lastReveal = null;
+  H.phase = 'prep';
+  const step = ++H.step;
+  broadcast({ t: 'prep', q: pubQ(q) });
+  hostBroadcastPlayers();
+  // 保底：最多等 3 秒
+  setTimeout(() => { if (H.step === step && H.phase === 'prep') hostCountdown(); }, 3000);
+}
+
+function hostCheckLoaded() {
+  if (H.phase !== 'prep') return;
+  const need = Object.values(H.players).filter(p => p.online).map(p => p.name);
+  if (need.every(n => H.loaded.has(n))) hostCountdown();
+}
+
+function hostCountdown() {
+  if (H.phase !== 'prep') return;
+  H.phase = 'countdown';
+  const step = ++H.step;
+  broadcast({ t: 'countdown', ms: 2000 });
+  setTimeout(() => {
+    if (H.step !== step || H.phase !== 'countdown') return;
+    H.phase = 'playing';
+    H.baseElapsed = 0; H.runStart = Date.now(); H.running = true;
+    broadcast({ t: 'go', elapsed: 0 });
+  }, 2000);
+}
+
+function hostBuzz(name, qi) {
+  if (H.phase !== 'playing' || qi !== H.qi || !H.players[name]) return;
+  if (H.locked.has(name)) { sendTo(name, { t: 'toast', text: '🔒 你本題已被鎖定', kind: 'err' }); return; }
+  H.baseElapsed = hostElapsed();
+  H.running = false;
+  H.phase = 'buzzed';
+  H.buzzer = name;
+  H.answerDeadline = Date.now() + ANSWER_MS;
+  broadcast({ t: 'buzzed', name, elapsed: H.baseElapsed, ms: ANSWER_MS });
+}
+
+function hostAnswer(name, qi, idx) {
+  if (H.phase !== 'buzzed' || H.buzzer !== name || qi !== H.qi) return;
+  idx = Number(idx);
+  if (!(idx >= 0 && idx < H.q.options.length) || H.struck.includes(idx)) return;
+  if (idx === H.q.correct) {
+    const delta = 100 * mult();
+    H.players[name].score += delta;
+    hostReveal(name, delta, 'correct');
+  } else {
+    hostWrong(name, idx);
+  }
+}
+
+function hostWrong(name, idx) {
+  if (H.phase !== 'buzzed') return;
+  const delta = -50 * mult();
+  const p = H.players[name];
+  if (p) p.score += delta;
+  H.locked.add(name);
+  if (idx >= 0 && !H.struck.includes(idx)) H.struck.push(idx);
+  H.buzzer = null;
+  const eligible = Object.values(H.players).filter(pl => pl.online && !H.locked.has(pl.name));
+  H.phase = 'playing';
+  H.runStart = Date.now();
+  H.running = true;
+  broadcast({ t: 'wrong', name, idx, delta, elapsed: H.baseElapsed, struck: H.struck, locked: Array.from(H.locked), players: playersPublic() });
+  if (!eligible.length) hostReveal(null, 0, 'alllocked');
+}
+
+function hostReveal(winner, delta, reason) {
+  if (!GAME_PHASES.includes(H.phase) || H.phase === 'reveal') return;
+  H.phase = 'reveal';
+  H.baseElapsed = hostElapsed();
+  H.running = false;
+  H.buzzer = null;
+  const step = ++H.step;
+  H.lastReveal = { correct: H.q.correct, winner, delta, reason, info: revealInfo(H.q) };
+  broadcast(Object.assign({ t: 'reveal', players: playersPublic() }, H.lastReveal));
+  setTimeout(() => { if (H.step === step) hostNextQuestion(); }, winner ? 3000 : 3500);
+}
+
+function hostEnd() {
+  H.phase = 'end';
+  H.q = null;
+  H.step++;
+  broadcast({ t: 'end', ranking: rankingList() });
+}
+
+function hostBackToLobby() {
+  if (H.phase !== 'end' && H.phase !== 'lobby') return;
+  H.gameId++;
+  H.step++;
+  H.phase = 'lobby';
+  H.q = null; H.questions = []; H.qi = -1; H.lastReveal = null;
+  H.locked = new Set(); H.struck = []; H.buzzer = null;
+  for (const p of Object.values(H.players)) p.score = 0;
+  broadcast({ t: 'lobby', settings: H.settings });
+  hostBroadcastPlayers();
+}
+
+/* =====================================================================
+   玩家端（所有人，包括房主本人）
+   ===================================================================== */
+const C = {
+  name: '', room: '', isHost: false,
+  peer: null, conn: null, joined: false, everJoined: false, wantConnected: false, kicked: false,
+  reconnectTimer: null, retries: 0, lostSince: 0, lastMsgAt: 0, lastPingAt: 0, graceUntil: 0,
+  phase: 'home', settings: { mode: 'anime', diff: 100 }, players: [],
+  q: null, struck: [], locked: [], buzzer: null,
+  baseElapsed: 0, runStart: 0, running: false, answerDeadline: 0,
+  hint: '', reveal: null, buzzPending: false, answerSent: false, cdTimer: null
+};
+
+function sendToHost(msg) {
+  if (C.isHost) { setTimeout(() => hostHandle(C.name, msg), 0); return; }
+  if (C.conn && C.conn.open) { try { C.conn.send(msg); } catch (e) { /* ignore */ } }
+}
+
+function saveLast() {
+  try {
+    localStorage.setItem(NAME_KEY, C.name);
+    if (!C.isHost) localStorage.setItem(LAST_KEY, JSON.stringify({ room: C.room, name: C.name, at: Date.now() }));
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------- 連線（非房主） ---------- */
+function clientConnect() {
+  if (C.isHost || !C.wantConnected) return;
+  clearTimeout(C.reconnectTimer);
+  const go = () => {
+    if (!C.wantConnected) return;
+    const conn = C.peer.connect(PEER_PREFIX + C.room, { reliable: true });
+    const old = C.conn;
+    C.conn = conn;
+    if (old) { try { old.close(); } catch (e) { /* ignore */ } }
+    const openTimer = setTimeout(() => {
+      if (C.conn === conn && !conn.open) { try { conn.close(); } catch (e) { /* ignore */ } scheduleReconnect(); }
+    }, 9000);
+    conn.on('open', () => {
+      clearTimeout(openTimer);
+      if (C.conn !== conn) return;
+      C.lastMsgAt = Date.now();
+      conn.send({ t: 'join', name: C.name });
+    });
+    conn.on('data', d => { if (C.conn !== conn || !d || typeof d !== 'object') return; onServerMsg(d); });
+    conn.on('close', () => { clearTimeout(openTimer); if (C.conn !== conn) return; onConnLost(); });
+    conn.on('error', () => { clearTimeout(openTimer); if (C.conn !== conn) return; onConnLost(); });
+  };
+  if (C.peer && !C.peer.destroyed && C.peer.open) { go(); return; }
+  if (C.peer) { try { C.peer.destroy(); } catch (e) { /* ignore */ } }
+  const peer = new Peer({ debug: 1 });
+  C.peer = peer;
+  peer.on('open', () => { if (C.peer !== peer) return; go(); });
+  peer.on('error', err => {
+    if (C.peer !== peer) return;
+    console.warn('client peer error', err.type, err);
+    if (err.type === 'peer-unavailable' && !C.everJoined) {
+      C.wantConnected = false;
+      setHomeBusy(false, '');
+      toast(`找不到房間 ${C.room}，請確認房號或房主是否還在線上`, 'err');
+      showScreen('home');
+      return;
+    }
+    if (C.conn && C.conn.open) return;
+    scheduleReconnect();
+  });
+  peer.on('disconnected', () => { /* 信令斷線，資料通道可能仍正常；由健康檢查決定是否重連 */ });
+}
+
+function onConnLost() {
+  if (!C.wantConnected || C.kicked) return;
+  C.joined = false;
+  scheduleReconnect();
+}
+
+function scheduleReconnect() {
+  if (!C.wantConnected || C.kicked) return;
+  clearTimeout(C.reconnectTimer);
+  if (!C.lostSince) C.lostSince = Date.now();
+  C.retries++;
+  if (!C.everJoined && C.retries > 3) {
+    C.wantConnected = false;
+    setHomeBusy(false, '');
+    toast('連線失敗，請確認房號或網路後重試', 'err');
+    showScreen('home');
+    return;
+  }
+  if (C.everJoined) {
+    const waited = Math.round((Date.now() - C.lostSince) / 1000);
+    $('#reconnectText').textContent = waited > 60
+      ? `仍在嘗試重新連線（${waited}s）… 房主可能已離線`
+      : `連線中斷，自動重新連線中…（第 ${C.retries} 次）`;
+    $('#reconnectBar').hidden = false;
+  }
+  C.reconnectTimer = setTimeout(clientConnect, Math.min(5000, 800 + C.retries * 700));
+}
+
+function leaveRoom() {
+  if (C.isHost) {
+    if (!confirm('你是房主，離開會解散整個房間，確定嗎？')) return;
+    try { H.peer && H.peer.destroy(); } catch (e) { /* ignore */ }
+    location.href = location.pathname;
+    return;
+  }
+  C.wantConnected = false;
+  clearTimeout(C.reconnectTimer);
+  try { C.conn && C.conn.close(); } catch (e) { /* ignore */ }
+  try { C.peer && C.peer.destroy(); } catch (e) { /* ignore */ }
+  C.conn = null; C.peer = null; C.joined = false; C.everJoined = false;
+  try { localStorage.removeItem(LAST_KEY); } catch (e) { /* ignore */ }
+  $('#reconnectBar').hidden = true;
+  C.phase = 'home';
+  showScreen('home');
+  history.replaceState(null, '', location.pathname);
+  initHome();
+}
+
+/* ---------- 收到房主訊息 ---------- */
+function onServerMsg(m) {
+  C.lastMsgAt = Date.now();
+  switch (m.t) {
+    case 'pong':
+      break;
+    case 'welcome':
+      C.joined = true; C.everJoined = true; C.name = m.name; C.room = m.room;
+      C.retries = 0; C.lostSince = 0;
+      $('#reconnectBar').hidden = true;
+      setHomeBusy(false, '');
+      saveLast();
+      if (m.resumed) toast(`✅ 已恢復連線，目前 ${m.score} 分`, 'ok');
+      break;
+    case 'sync':
+      applySync(m);
+      break;
+    case 'players':
+      C.players = m.list;
+      if (GAME_PHASES.includes(C.phase)) {
+        if (m.locked) C.locked = m.locked;
+        if ('buzzer' in m && C.phase === 'buzzed') C.buzzer = m.buzzer;
+      }
+      renderPlayers();
+      break;
+    case 'settings':
+      C.settings = m.settings;
+      renderSettings();
+      break;
+    case 'loading':
+      C.phase = 'loading';
+      showScreen('loading');
+      renderLoading(m.pct, m.text);
+      break;
+    case 'prep':
+      onPrep(m.q);
+      break;
+    case 'countdown':
+      onCountdown(m.ms);
+      break;
+    case 'go':
+      onGo(m.elapsed);
+      break;
+    case 'hint':
+      C.hint = m.text;
+      renderHint();
+      renderStatus();
+      sfx.tick();
+      break;
+    case 'buzzed':
+      onBuzzed(m);
+      break;
+    case 'wrong':
+      onWrong(m);
+      break;
+    case 'reveal':
+      onReveal(m, true);
+      break;
+    case 'end':
+      onEnd(m.ranking);
+      break;
+    case 'lobby':
+      C.phase = 'lobby'; C.settings = m.settings; C.q = null; C.reveal = null;
+      showScreen('lobby');
+      renderLobby();
+      break;
+    case 'toast':
+      toast(m.text, m.kind);
+      break;
+    case 'kicked':
+      C.kicked = true; C.wantConnected = false;
+      toast(m.text || '你已在其他地方登入', 'err');
+      $('#reconnectBar').hidden = true;
+      showScreen('home');
+      break;
+    case 'error':
+      toast(m.text, 'err');
+      if (m.fatal) {
+        C.wantConnected = false;
+        try { C.conn && C.conn.close(); } catch (e) { /* ignore */ }
+        setHomeBusy(false, '');
+        showScreen('home');
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+function applySync(s) {
+  C.room = s.room;
+  C.settings = s.settings;
+  C.players = s.players;
+  C.phase = s.phase;
+  C.struck = s.struck || [];
+  C.locked = s.locked || [];
+  C.buzzer = s.buzzer;
+  C.hint = s.hint || '';
+  C.reveal = s.reveal || null;
+  clearInterval(C.cdTimer);
+  if (s.phase === 'lobby') { showScreen('lobby'); renderLobby(); return; }
+  if (s.phase === 'loading') { showScreen('loading'); renderLoading(s.loading.pct, s.loading.text); return; }
+  if (s.phase === 'end') { onEnd(s.ranking); return; }
+  if (!s.q) { showScreen('lobby'); renderLobby(); return; }
+  if (s.phase === 'prep') { onPrep(s.q); return; }
+  C.q = s.q;
+  showScreen('game');
+  setupQuestionView(s.q);
+  if (s.phase === 'countdown') {
+    setZoom(0, false);
+    showOverlay(`<div class="ov-title">第 ${s.q.qi + 1} 題</div>${specialBadgesHtml(s.q)}<div class="ov-sub">即將開始…</div>`);
+  } else if (s.phase === 'playing') {
+    hideOverlay();
+    C.baseElapsed = s.elapsed; C.runStart = Date.now(); C.running = true;
+    setZoom(s.elapsed, true);
+  } else if (s.phase === 'buzzed') {
+    hideOverlay();
+    C.baseElapsed = s.elapsed; C.running = false;
+    setZoom(s.elapsed, false);
+    C.answerDeadline = Date.now() + s.answerLeft;
+  } else if (s.phase === 'reveal') {
+    hideOverlay();
+    C.baseElapsed = s.elapsed; C.running = false;
+    if (s.reveal) onReveal(Object.assign({ players: s.players }, s.reveal), false);
+  }
+  renderGame();
+}
+
+/* ---------- 題目流程（玩家端） ---------- */
+function specialBadgesHtml(q) {
+  let h = '';
+  if (q.special === 'silhouette') h += '<div class="ov-badge">🌑 特殊回合：剪影 / 高對比黑白</div>';
+  if (q.special === 'flip') h += '<div class="ov-badge">🙃 特殊回合：上下顛倒</div>';
+  if (q.double) h += '<div class="ov-badge x2">🔥 尾聲加倍！答對 +200 / 答錯 -100</div>';
+  return h;
+}
+
+function setupQuestionView(q) {
+  const img = $('#qImg');
+  if (img.getAttribute('src') !== q.img) img.src = q.img;
+  img.style.transformOrigin = `${q.origin[0]}% ${q.origin[1]}%`;
+  $('#zoomWrap').className = 'zoomwrap' + (q.special ? ' fx-' + q.special : '');
+  $('#qNum').textContent = `${q.qi + 1}/${q.total}`;
+  $('#gRoom').textContent = C.room;
+  let b = `<span class="badge kind">${q.kind === 'anime' ? '🎬 猜作品' : '🧑‍🎤 猜角色'}</span>`;
+  if (q.special === 'silhouette') b += '<span class="badge sp">🌑 剪影</span>';
+  if (q.special === 'flip') b += '<span class="badge sp">🙃 顛倒</span>';
+  if (q.double) b += '<span class="badge x2">🔥 x2</span>';
+  $('#badges').innerHTML = b;
+  $('#hintBox').hidden = true;
+  $('#revealBox').hidden = true;
+  $('#buzzBanner').hidden = true;
+  $('#frame').classList.remove('flash-ok', 'flash-bad');
+}
+
+function onPrep(q) {
+  clearInterval(C.cdTimer);
+  C.phase = 'prep'; C.q = q;
+  C.struck = []; C.locked = []; C.buzzer = null; C.hint = ''; C.reveal = null;
+  C.baseElapsed = 0; C.running = false; C.buzzPending = false; C.answerSent = false;
+  showScreen('game');
+  setupQuestionView(q);
+  setZoom(0, false);
+  showOverlay(`<div class="ov-title">第 ${q.qi + 1} / ${q.total} 題</div>${specialBadgesHtml(q)}<div class="ov-sub">📥 圖片預載中，等待全員就緒…</div>`);
+  const im = new Image();
+  let done = false;
+  const fin = () => {
+    if (done) return;
+    done = true;
+    if (C.q && C.q.qi === q.qi && C.phase === 'prep') sendToHost({ t: 'loaded', qi: q.qi });
+  };
+  im.referrerPolicy = 'no-referrer';
+  im.onload = fin;
+  im.onerror = fin;
+  im.src = q.img;
+  if (im.complete && im.naturalWidth) fin();
+  renderGame();
+}
+
+function onCountdown(ms) {
+  if (!C.q) return;
+  C.phase = 'countdown';
+  clearInterval(C.cdTimer);
+  const end = Date.now() + ms;
+  let last = -1;
+  const draw = () => {
+    const left = Math.max(1, Math.ceil((end - Date.now()) / 1000));
+    if (left !== last) {
+      last = left;
+      showOverlay(`${specialBadgesHtml(C.q)}<div class="ov-num" key="${left}">${left}</div><div class="ov-sub">準備搶答！${matchMedia('(hover:hover)').matches ? '（空白鍵）' : ''}</div>`);
+      sfx.tick();
+    }
+    if (Date.now() >= end) clearInterval(C.cdTimer);
+  };
+  draw();
+  C.cdTimer = setInterval(draw, 100);
+  renderGame();
+}
+
+function onGo(e) {
+  if (!C.q) return;
+  clearInterval(C.cdTimer);
+  C.phase = 'playing';
+  hideOverlay();
+  C.baseElapsed = e; C.runStart = Date.now(); C.running = true;
+  setZoom(e, true);
+  sfx.go();
+  renderGame();
+}
+
+function onBuzzed(m) {
+  C.phase = 'buzzed';
+  C.buzzer = m.name;
+  C.baseElapsed = m.elapsed; C.running = false;
+  setZoom(m.elapsed, false);
+  C.answerDeadline = Date.now() + m.ms;
+  C.buzzPending = false; C.answerSent = false;
+  sfx.buzz();
+  if (m.name === C.name && navigator.vibrate) { try { navigator.vibrate(80); } catch (e) { /* ignore */ } }
+  renderGame();
+}
+
+function onWrong(m) {
+  C.struck = m.struck; C.locked = m.locked; C.players = m.players;
+  C.buzzer = null;
+  C.phase = 'playing';
+  C.baseElapsed = m.elapsed; C.runStart = Date.now(); C.running = true;
+  C.answerSent = false;
+  setZoom(m.elapsed, true);
+  const who = m.name === C.name ? '你' : m.name;
+  toast(`❌ ${who}${m.idx < 0 ? '超時未作答' : '答錯了'}（${m.delta}）${m.name === C.name ? '，本題鎖定' : '，換其他人補槍！'}`, 'err');
+  sfx.wrong();
+  const fr = $('#frame');
+  fr.classList.remove('flash-bad'); void fr.offsetWidth; fr.classList.add('flash-bad');
+  renderGame();
+}
+
+function onReveal(m, live) {
+  clearInterval(C.cdTimer);
+  C.phase = 'reveal';
+  C.running = false;
+  C.buzzer = null;
+  C.reveal = { correct: m.correct, winner: m.winner, delta: m.delta, reason: m.reason, info: m.info };
+  if (m.players) C.players = m.players;
+  hideOverlay();
+  revealImage();
+  const info = m.info || {};
+  let res;
+  if (m.winner) res = `<div class="rv-result ok">🎉 ${esc(m.winner === C.name ? '你' : m.winner)} 答對了！ +${m.delta}</div>`;
+  else if (m.reason === 'timeup') res = '<div class="rv-result no">⏰ 時間到，沒有人答對</div>';
+  else res = '<div class="rv-result no">😵 全員陣亡！正確答案是…</div>';
+  $('#revealBox').innerHTML = res
+    + `<div class="rv-jp">${esc(info.jp)}</div>`
+    + (info.en && info.en !== info.jp ? `<div class="rv-en">${esc(info.en)}</div>` : '')
+    + `<div class="rv-meta">${(info.meta || []).map(x => `<span>${esc(x)}</span>`).join('')}</div>`;
+  $('#revealBox').hidden = false;
+  $('#hintBox').hidden = true;
+  if (live) {
+    if (m.winner) {
+      sfx.right();
+      const fr = $('#frame');
+      fr.classList.remove('flash-ok'); void fr.offsetWidth; fr.classList.add('flash-ok');
+    } else sfx.wrong();
+  }
+  renderGame();
+}
+
+function onEnd(ranking) {
+  clearInterval(C.cdTimer);
+  C.phase = 'end';
+  C.q = null;
+  showScreen('end');
+  const r = ranking || [];
+  const medals = ['🥇', '🥈', '🥉'];
+  const order = [1, 0, 2].filter(i => r[i]);
+  $('#podium').innerHTML = order.map(i => `
+    <div class="pod p${i + 1}">
+      <div class="medal">${medals[i]}</div>
+      <div class="pn">${esc(r[i].name)}</div>
+      <div class="ps">${r[i].score} 分</div>
+      <div class="blk"></div>
+    </div>`).join('');
+  $('#rankList').innerHTML = r.map((p, i) => `
+    <li class="${p.name === C.name ? 'me' : ''}">
+      <span class="r">${i + 1}.</span><span class="n">${esc(p.name)}${p.isHost ? ' 👑' : ''}${p.name === C.name ? '（你）' : ''}</span><span class="s">${p.score}</span>
+    </li>`).join('');
+  $('#btnAgain').hidden = !C.isHost;
+  $('#waitAgain').hidden = C.isHost;
+  sfx.end();
+}
+
+/* ---------- 純 CSS 放大/模糊控制 ---------- */
+function setZoom(elapsed, running) {
+  const img = $('#qImg');
+  img.style.transition = 'none';
+  img.style.transform = '';
+  img.style.filter = '';
+  img.style.animation = 'none';
+  void img.offsetWidth;
+  const e = Math.max(0, Math.min(DUR, elapsed));
+  img.style.animation = `agpZoom ${DUR}s linear ${-e}s 1 normal forwards`;
+  img.style.animationPlayState = running ? 'running' : 'paused';
+}
+
+function revealImage() {
+  const img = $('#qImg');
+  const cs = getComputedStyle(img);
+  const t = cs.transform, f = cs.filter;
+  img.style.animation = 'none';
+  img.style.transform = (t && t !== 'none') ? t : 'scale(1)';
+  img.style.filter = (f && f !== 'none') ? f : 'blur(0px)';
+  void img.offsetWidth;
+  img.style.transition = 'transform .5s cubic-bezier(.2,.8,.2,1), filter .5s ease';
+  img.style.transform = 'scale(1)';
+  img.style.filter = 'blur(0px)';
+  $('#zoomWrap').className = 'zoomwrap';
+}
+
+function showOverlay(html) { const o = $('#overlay'); o.innerHTML = html; o.hidden = false; }
+function hideOverlay() { $('#overlay').hidden = true; }
+
+/* ---------- 畫面渲染 ---------- */
+function clientElapsed() {
+  return Math.min(DUR, C.running ? C.baseElapsed + (Date.now() - C.runStart) / 1000 : C.baseElapsed);
+}
+
+function renderGame() {
+  if (!C.q) return;
+  renderOptions();
+  renderBuzz();
+  renderBanner();
+  renderHint();
+  renderStrip();
+  renderStatus();
+}
+
+function renderOptions() {
+  const box = $('#options');
+  const q = C.q;
+  if (!q) { box.innerHTML = ''; return; }
+  const canAnswer = C.phase === 'buzzed' && C.buzzer === C.name && !C.answerSent;
+  box.innerHTML = q.options.map((o, i) => {
+    const struck = C.struck.includes(i);
+    const cls = ['opt'];
+    if (struck) cls.push('struck');
+    if (canAnswer && !struck) cls.push('can');
+    if (C.phase === 'reveal' && C.reveal && i === C.reveal.correct) cls.push('correct');
+    const sub = o.en && o.en !== o.jp ? `<span class="en">${esc(o.en)}</span>` : '';
+    return `<button class="${cls.join(' ')}" data-i="${i}" ${(!canAnswer || struck) ? 'disabled' : ''}><span class="num">${i + 1}</span><span class="txt"><span class="jp">${esc(o.jp)}</span>${sub}</span></button>`;
+  }).join('');
+}
+
+function renderBuzz() {
+  const b = $('#buzzBtn');
+  const locked = C.locked.includes(C.name);
+  b.className = 'buzz';
+  let txt = '—', dis = true;
+  switch (C.phase) {
+    case 'prep': txt = '圖片載入中…'; break;
+    case 'countdown': txt = '預備…'; break;
+    case 'playing':
+      if (locked) { txt = '🔒 本題已鎖定'; b.classList.add('locked'); }
+      else { txt = '⚡ 搶答！'; dis = false; }
+      break;
+    case 'buzzed':
+      if (C.buzzer === C.name) { txt = '👉 快選答案！'; b.classList.add('answering'); }
+      else txt = `${C.buzzer} 作答中…`;
+      break;
+    case 'reveal': txt = '公布答案'; break;
+    default: break;
+  }
+  b.disabled = dis;
+  b.innerHTML = `<span class="bt">${esc(txt)}</span>${!dis ? '<span class="kbd">Space</span>' : ''}`;
+}
+
+function renderBanner() {
+  const bn = $('#buzzBanner');
+  if (C.phase === 'buzzed' && C.buzzer) {
+    const left = Math.max(0, (C.answerDeadline - Date.now()) / 1000);
+    bn.textContent = `⚡ ${C.buzzer === C.name ? '你' : C.buzzer} 搶到了！ ${left.toFixed(1)}s`;
+    bn.hidden = false;
+  } else bn.hidden = true;
+}
+
+function renderHint() {
+  const h = $('#hintBox');
+  if (C.hint && (C.phase === 'playing' || C.phase === 'buzzed')) { h.textContent = C.hint; h.hidden = false; }
+  else h.hidden = true;
+}
+
+function renderStatus() {
+  let s = '';
+  switch (C.phase) {
+    case 'prep': s = '等待所有人載入圖片…'; break;
+    case 'countdown': s = '倒數準備！'; break;
+    case 'playing':
+      s = C.locked.includes(C.name) ? '你本題已鎖定，看別人表演吧 🍿' : (C.hint ? '提示出現了！看出來就搶答！' : '圖片正在縮小…認出來就搶答！');
+      break;
+    case 'buzzed': s = C.buzzer === C.name ? '5 秒內選出正確答案！（電腦可按 1～4）' : `${C.buzzer} 正在作答，屏息以待…`; break;
+    case 'reveal': s = '即將進入下一題…'; break;
+    default: break;
+  }
+  $('#statusLine').textContent = s;
+}
+
+function renderStrip() {
+  const list = C.players.slice().sort((a, b) => b.score - a.score);
+  $('#scoreStrip').innerHTML = list.map((p, i) => {
+    const cls = ['pchip'];
+    if (p.name === C.name) cls.push('me');
+    if (!p.online) cls.push('off');
+    const lk = C.locked.includes(p.name) && GAME_PHASES.includes(C.phase) && C.phase !== 'reveal';
+    if (lk) cls.push('lock');
+    if (C.phase === 'buzzed' && C.buzzer === p.name) cls.push('buzzing');
+    return `<div class="${cls.join(' ')}"><span class="rk">${i + 1}</span><span class="nm">${esc(p.name)}</span><b>${p.score}</b>${lk ? '<span class="ic">🔒</span>' : ''}${p.isHost ? '<span class="ic">👑</span>' : ''}${!p.online ? '<span class="ic">📴</span>' : ''}</div>`;
+  }).join('');
+  const me = C.players.find(p => p.name === C.name);
+  $('#myScore').textContent = me ? me.score : 0;
+}
+
+function renderPlayers() {
+  if (C.phase === 'lobby') renderLobby();
+  else if (GAME_PHASES.includes(C.phase)) renderStrip();
+}
+
+function renderLobby() {
+  $('#roomCode').textContent = C.room || '----';
+  const list = C.players;
+  $('#pCount').textContent = `（${list.filter(p => p.online).length} 人在線${list.length < 3 ? '・建議 3 人以上更好玩' : ''}）`;
+  $('#lobbyPlayers').innerHTML = list.map(p => `
+    <li class="${p.name === C.name ? 'me' : ''} ${p.online ? '' : 'off'}">
+      <span class="dot"></span>${p.isHost ? '👑 ' : ''}${esc(p.name)}${p.name === C.name ? '（你）' : ''}
+    </li>`).join('');
+  $('#btnStart').hidden = !C.isHost;
+  $('#waitHost').hidden = C.isHost;
+  $('#btnStart').textContent = `🚀 開始遊戲（${list.filter(p => p.online).length} 人）`;
+  $('#hostTip').textContent = C.isHost
+    ? (location.protocol === 'file:' ? '⚠️ 你用本機檔案開啟，邀請連結別人打不開，請直接告訴朋友房號（對方也要有這個 HTML 檔），或把檔案放到 GitHub Pages 等網址上。' : '房主請保持此頁在前景，切到背景太久可能讓遊戲暫停。')
+    : '把房號分享給朋友，一起來猜！';
+  renderSettings();
+}
+
+function renderSettings() {
+  const editable = C.isHost && C.phase === 'lobby';
+  $$('#modeSeg button').forEach(b => { b.classList.toggle('on', b.dataset.mode === C.settings.mode); b.disabled = !editable; });
+  $$('#diffSeg button').forEach(b => { b.classList.toggle('on', Number(b.dataset.diff) === Number(C.settings.diff)); b.disabled = !editable; });
+  $('#setTip').textContent = editable ? '（房主設定）' : '（由房主設定）';
+}
+
+function renderLoading(pct, text) {
+  pct = Math.max(0, Math.min(100, Math.round(pct || 0)));
+  $('#loadFill').style.width = pct + '%';
+  $('#loadPct').textContent = pct + '%';
+  $('#loadText').textContent = text || '';
+}
+
+/* ---------- 玩家操作 ---------- */
+function doBuzz() {
+  if (C.phase !== 'playing' || !C.q || C.locked.includes(C.name) || C.buzzPending) return;
+  C.buzzPending = true;
+  const b = $('#buzzBtn');
+  b.classList.add('pressed');
+  setTimeout(() => b.classList.remove('pressed'), 150);
+  sendToHost({ t: 'buzz', qi: C.q.qi });
+  setTimeout(() => { C.buzzPending = false; }, 1200);
+}
+
+function doAnswer(i) {
+  if (C.phase !== 'buzzed' || C.buzzer !== C.name || C.answerSent || !C.q) return;
+  if (C.struck.includes(i) || i < 0 || i >= C.q.options.length) return;
+  C.answerSent = true;
+  sendToHost({ t: 'answer', qi: C.q.qi, idx: i });
+  renderOptions();
+}
+
+/* ---------- UI 計時迴圈 + 心跳 ---------- */
+function uiTick() {
+  const now = Date.now();
+  if (GAME_PHASES.includes(C.phase) && C.q) {
+    let e = 0;
+    if (C.phase === 'playing' || C.phase === 'buzzed' || C.phase === 'reveal') e = clientElapsed();
+    const left = Math.max(0, DUR - e);
+    $('#timerFill').style.width = (left / DUR * 100) + '%';
+    $('#timeText').textContent = left.toFixed(1) + 's';
+    if (C.phase === 'buzzed') {
+      renderBanner();
+      if (C.buzzer === C.name) {
+        const bt = $('#buzzBtn .bt');
+        if (bt) bt.textContent = `👉 快選答案！ ${Math.max(0, (C.answerDeadline - now) / 1000).toFixed(1)}s`;
+      }
+    }
+  }
+  // 非房主：心跳與健康檢查
+  if (!C.isHost && C.wantConnected && C.joined && C.conn) {
+    if (now - C.lastPingAt > 3500) { C.lastPingAt = now; sendToHost({ t: 'ping' }); }
+    if (now > C.graceUntil && now - C.lastMsgAt > 11000) {
+      C.lastMsgAt = now;
+      const c = C.conn;
+      C.conn = null;
+      try { c.close(); } catch (e) { /* ignore */ }
+      onConnLost();
+    }
+  }
+}
+setInterval(uiTick, 100);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  // 從背景切回來時，把放大動畫對齊到目前的遊戲時間（背景分頁不會跑動畫幀）
+  if (C.q && (C.phase === 'playing' || C.phase === 'buzzed')) setZoom(clientElapsed(), C.phase === 'playing' && C.running);
+  if (C.isHost || !C.wantConnected) return;
+  C.graceUntil = Date.now() + 4000;
+  if (!C.conn || !C.conn.open) { C.retries = 0; clientConnect(); }
+  else { C.lastPingAt = Date.now(); sendToHost({ t: 'ping' }); }
+});
+
+window.addEventListener('beforeunload', e => {
+  if (C.isHost && H.active && H.phase !== 'lobby') { e.preventDefault(); e.returnValue = ''; }
+});
+
+/* =====================================================================
+   首頁 / 事件綁定
+   ===================================================================== */
+function setHomeBusy(busy, text) {
+  $('#btnCreate').disabled = busy;
+  $('#btnJoin').disabled = busy;
+  $('#btnRejoin').disabled = busy;
+  $('#homeStatus').textContent = text || '';
+}
+
+function readName() {
+  const n = cleanName($('#inName').value);
+  if (!n) { toast('請先輸入暱稱', 'err'); $('#inName').focus(); return null; }
+  try { localStorage.setItem(NAME_KEY, n); } catch (e) { /* ignore */ }
+  return n;
+}
+
+function joinRoom(code, name) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  if (code.length !== 4) { toast('房號是 4 個英文字母', 'err'); return; }
+  C.name = name; C.room = code; C.isHost = false;
+  C.kicked = false; C.everJoined = false; C.joined = false; C.retries = 0; C.lostSince = 0;
+  C.wantConnected = true;
+  setHomeBusy(true, `連線到房間 ${code}…`);
+  beep(1, 0.01);
+  clientConnect();
+}
+
+function initHome() {
+  let savedName = '';
+  try { savedName = localStorage.getItem(NAME_KEY) || ''; } catch (e) { /* ignore */ }
+  if (savedName && !$('#inName').value) $('#inName').value = savedName;
+  const params = new URLSearchParams(location.search);
+  const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  if (room) {
+    $('#inRoom').value = room;
+    $('#homeStatus').textContent = `收到邀請：房間 ${room}，輸入暱稱後按「加入」`;
+  }
+  let last = null;
+  try { last = JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch (e) { last = null; }
+  const rj = $('#btnRejoin');
+  if (last && last.room && last.name && Date.now() - last.at < 3 * 3600 * 1000) {
+    rj.hidden = false;
+    rj.textContent = `🔌 以「${last.name}」重新加入房間 ${last.room}`;
+    rj.onclick = () => { $('#inName').value = last.name; joinRoom(last.room, last.name); };
+  } else rj.hidden = true;
+}
+
+$('#btnCreate').addEventListener('click', () => {
+  const n = readName(); if (!n) return;
+  beep(1, 0.01);
+  hostCreate(n);
+});
+$('#btnJoin').addEventListener('click', () => {
+  const n = readName(); if (!n) return;
+  joinRoom($('#inRoom').value, n);
+});
+$('#inRoom').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
+$('#inRoom').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btnJoin').click(); });
+$('#inName').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { if ($('#inRoom').value.length === 4) $('#btnJoin').click(); else $('#btnCreate').click(); }
+});
+
+$('#btnCopyLink').addEventListener('click', async () => {
+  const link = `${location.origin}${location.pathname}?room=${C.room}`;
+  const ok = await copyText(link);
+  toast(ok ? '✅ 邀請連結已複製！' : '複製失敗，請手動複製：' + link, ok ? 'ok' : 'err');
+  if (location.protocol === 'file:') toast('⚠️ 本機檔案的連結別人無法開啟，請改分享房號', 'err');
+});
+$('#btnCopyCode').addEventListener('click', async () => {
+  const ok = await copyText(C.room);
+  toast(ok ? `✅ 房號 ${C.room} 已複製` : '複製失敗', ok ? 'ok' : 'err');
+});
+
+$('#modeSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled || !C.isHost) return;
+  sendToHost({ t: 'settings', settings: { mode: b.dataset.mode, diff: C.settings.diff } });
+});
+$('#diffSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled || !C.isHost) return;
+  sendToHost({ t: 'settings', settings: { mode: C.settings.mode, diff: Number(b.dataset.diff) } });
+});
+$('#btnStart').addEventListener('click', () => { if (C.isHost) { beep(1, 0.01); sendToHost({ t: 'start' }); } });
+$('#btnAgain').addEventListener('click', () => { if (C.isHost) sendToHost({ t: 'again' }); });
+$('#btnLeaveLobby').addEventListener('click', leaveRoom);
+$('#btnLeaveEnd').addEventListener('click', leaveRoom);
+$('#btnGiveUp').addEventListener('click', leaveRoom);
+
+// 搶答：pointerdown 反應最快
+$('#buzzBtn').addEventListener('pointerdown', e => { e.preventDefault(); doBuzz(); });
+$('#buzzBtn').addEventListener('click', e => { if (e.detail === 0) doBuzz(); });
+$('#options').addEventListener('click', e => {
+  const b = e.target.closest('.opt'); if (!b || b.disabled) return;
+  doAnswer(Number(b.dataset.i));
+});
+
+document.addEventListener('keydown', e => {
+  const tag = (document.activeElement && document.activeElement.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (!$('#game').classList.contains('active')) return;
+  if (e.code === 'Space' || e.key === ' ') {
+    e.preventDefault();
+    if (!e.repeat) doBuzz();
+  } else if (/^[1-4]$/.test(e.key)) {
+    doAnswer(Number(e.key) - 1);
+  }
+});
+
+// 圖片載入失敗時的保底顯示
+$('#qImg').addEventListener('error', () => {
+  if (C.q) toast('這張圖片載入失敗了 😢（可能是網路問題）', 'err');
+});
+
+if (typeof Peer === 'undefined') {
+  setTimeout(() => toast('PeerJS 載入失敗，請檢查網路後重新整理', 'err'), 300);
+}
+
+initHome();
+</script>
+</body>
+</html>
