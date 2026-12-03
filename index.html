@@ -23,7 +23,6 @@ body{
     radial-gradient(circle at 110% 110%,rgba(34,211,238,.28) 0%,transparent 45%),
     radial-gradient(circle at 90% 10%,rgba(255,61,139,.22) 0%,transparent 35%),
     linear-gradient(160deg,var(--bg1),var(--bg2));
-  background-attachment:fixed;
 }
 button{font-family:inherit;cursor:pointer;touch-action:manipulation}
 input{font-family:inherit}
@@ -112,7 +111,7 @@ input:focus{border-color:var(--cyan)}
 .badge.x2{background:linear-gradient(135deg,var(--red),var(--orange));color:#fff;animation:pulse 1s infinite}
 .timerrow{display:flex;align-items:center;gap:8px}
 .timer{flex:1;height:9px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
-.timer i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--red),var(--yellow),var(--green));border-radius:99px}
+.timer i{display:block;height:100%;width:100%;transform-origin:left center;will-change:transform;background:linear-gradient(90deg,var(--red),var(--yellow),var(--green));border-radius:99px}
 #timeText{font-variant-numeric:tabular-nums;font-weight:800;font-size:13px;min-width:44px;text-align:right}
 .stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
 .frame{position:relative;height:100%;aspect-ratio:3/4;max-width:100%;border-radius:18px;overflow:hidden;background:#05040c;border:2px solid var(--line);box-shadow:0 10px 40px rgba(0,0,0,.5),0 0 0 4px rgba(168,85,247,.12)}
@@ -123,9 +122,15 @@ input:focus{border-color:var(--cyan)}
 .zoomwrap{position:absolute;inset:0;transition:filter .5s ease,transform .5s ease}
 .zoomwrap.fx-silhouette{filter:grayscale(100%) contrast(250%)}
 .zoomwrap.fx-flip{transform:rotate(180deg)}
-#qImg{width:100%;height:100%;object-fit:cover;display:block;transform:scale(6);filter:blur(6px);will-change:transform,filter;user-select:none;-webkit-user-drag:none}
-#qImg:not([src]){visibility:hidden}
-@keyframes agpZoom{from{transform:scale(6);filter:blur(6px)}to{transform:scale(1);filter:blur(0px)}}
+/* 效能：只用 transform / opacity 做動畫（GPU 合成，不重繪）。
+   模糊是「靜態模糊圖層」淡出，而不是逐幀改變 filter。 */
+.zoomer{position:absolute;inset:0;transform:scale(6);will-change:transform;backface-visibility:hidden}
+.zoomer img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;user-select:none;-webkit-user-drag:none}
+.zoomer img:not([src]){visibility:hidden}
+#qImgBlur{filter:blur(6px);transform:scale(1.04);opacity:1;will-change:opacity}
+@keyframes agpZoom{from{transform:scale(6)}to{transform:scale(1)}}
+@keyframes agpUnblur{from{opacity:1}to{opacity:0}}
+@keyframes agpTimer{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 .overlay{position:absolute;inset:0;background:rgba(8,6,20,.72);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:16px;z-index:5}
 .ov-title{font-size:26px;font-weight:900}
 .ov-sub{color:var(--mute);font-size:14px}
@@ -153,7 +158,7 @@ input:focus{border-color:var(--cyan)}
 .opt .jp{font-weight:800;font-size:14.5px;line-height:1.22;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
 .opt .en{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .opt:disabled{cursor:default}
-.opt.can{border-color:var(--cyan);background:rgba(34,211,238,.13);box-shadow:0 0 16px rgba(34,211,238,.35);animation:glow 1s infinite alternate}
+.opt.can{border-color:var(--cyan);background:rgba(34,211,238,.13);box-shadow:0 0 16px rgba(34,211,238,.35)}
 .opt.can .num{background:var(--cyan);color:#04212b}
 .opt.can:active{transform:scale(.97)}
 @keyframes glow{to{box-shadow:0 0 4px rgba(34,211,238,.2)}}
@@ -263,7 +268,7 @@ input:focus{border-color:var(--cyan)}
       <button id="btnRejoin" class="btn ghost" hidden></button>
       <div id="homeStatus" class="status"></div>
     </div>
-    <p class="foot">圖庫：Jikan API v4（MyAnimeList），連不上時自動改用 AniList · 連線：PeerJS 點對點（免伺服器）· 版本 v3</p>
+    <p class="foot">圖庫：Jikan API v4（MyAnimeList），連不上時自動改用 AniList · 連線：PeerJS 點對點（免伺服器）· 版本 v4</p>
   </div>
 </section>
 
@@ -334,7 +339,12 @@ input:focus{border-color:var(--cyan)}
   <div class="timerrow"><div class="timer"><i id="timerFill"></i></div><span id="timeText">15.0s</span></div>
   <div class="stage">
     <div class="frame" id="frame">
-      <div class="zoomwrap" id="zoomWrap"><img id="qImg" alt="" referrerpolicy="no-referrer" draggable="false"></div>
+      <div class="zoomwrap" id="zoomWrap">
+        <div class="zoomer" id="zoomer">
+          <img id="qImg" alt="" referrerpolicy="no-referrer" draggable="false" decoding="async">
+          <img id="qImgBlur" alt="" referrerpolicy="no-referrer" draggable="false" decoding="async" aria-hidden="true">
+        </div>
+      </div>
       <div class="buzzbanner" id="buzzBanner" hidden></div>
       <div class="hintbox" id="hintBox" hidden></div>
       <div class="revealbox" id="revealBox" hidden></div>
@@ -1490,9 +1500,10 @@ function specialBadgesHtml(q) {
 }
 
 function setupQuestionView(q) {
-  const img = $('#qImg');
+  const img = $('#qImg'), blur = $('#qImgBlur');
   if (img.getAttribute('src') !== q.img) img.src = q.img;
-  img.style.transformOrigin = `${q.origin[0]}% ${q.origin[1]}%`;
+  if (blur.getAttribute('src') !== q.img) blur.src = q.img;
+  $('#zoomer').style.transformOrigin = `${q.origin[0]}% ${q.origin[1]}%`;
   $('#zoomWrap').className = 'zoomwrap' + (q.special ? ' fx-' + q.special : '');
   $('#qNum').textContent = `${q.qi + 1}/${q.total}`;
   $('#gRoom').textContent = C.room;
@@ -1644,29 +1655,39 @@ function onEnd(ranking) {
 }
 
 /* ---------- 純 CSS 放大/模糊控制 ---------- */
+/* 把某元素的 CSS 動畫跳到第 elapsed 秒，並設定播放/暫停 */
+function seekAnim(el, name, timing, elapsed, running) {
+  el.style.transition = 'none';
+  el.style.transform = '';
+  el.style.opacity = '';
+  el.style.animation = 'none';
+  void el.offsetWidth;
+  el.style.animation = `${name} ${DUR}s ${timing} ${-elapsed}s 1 normal forwards`;
+  el.style.animationPlayState = running ? 'running' : 'paused';
+}
+
 function setZoom(elapsed, running) {
-  const img = $('#qImg');
-  img.style.transition = 'none';
-  img.style.transform = '';
-  img.style.filter = '';
-  img.style.animation = 'none';
-  void img.offsetWidth;
   const e = Math.max(0, Math.min(DUR, elapsed));
-  img.style.animation = `agpZoom ${DUR}s linear ${-e}s 1 normal forwards`;
-  img.style.animationPlayState = running ? 'running' : 'paused';
+  seekAnim($('#zoomer'), 'agpZoom', 'linear', e, running);
+  // 模糊層前段保留較久、後段才快速淡出
+  seekAnim($('#qImgBlur'), 'agpUnblur', 'cubic-bezier(.55,0,.8,.4)', e, running);
+  seekAnim($('#timerFill'), 'agpTimer', 'linear', e, running);
 }
 
 function revealImage() {
-  const img = $('#qImg');
-  const cs = getComputedStyle(img);
-  const t = cs.transform, f = cs.filter;
-  img.style.animation = 'none';
-  img.style.transform = (t && t !== 'none') ? t : 'scale(1)';
-  img.style.filter = (f && f !== 'none') ? f : 'blur(0px)';
-  void img.offsetWidth;
-  img.style.transition = 'transform .5s cubic-bezier(.2,.8,.2,1), filter .5s ease';
-  img.style.transform = 'scale(1)';
-  img.style.filter = 'blur(0px)';
+  const z = $('#zoomer'), b = $('#qImgBlur'), tf = $('#timerFill');
+  const t = getComputedStyle(z).transform;
+  const o = getComputedStyle(b).opacity;
+  z.style.animation = 'none';
+  b.style.animation = 'none';
+  z.style.transform = (t && t !== 'none') ? t : 'scale(1)';
+  b.style.opacity = o;
+  void z.offsetWidth;
+  z.style.transition = 'transform .5s cubic-bezier(.2,.8,.2,1)';
+  b.style.transition = 'opacity .35s ease';
+  z.style.transform = 'scale(1)';
+  b.style.opacity = '0';
+  tf.style.animationPlayState = 'paused';
   $('#zoomWrap').className = 'zoomwrap';
 }
 
@@ -1834,7 +1855,6 @@ function uiTick() {
     let e = 0;
     if (C.phase === 'playing' || C.phase === 'buzzed' || C.phase === 'reveal') e = clientElapsed();
     const left = Math.max(0, DUR - e);
-    $('#timerFill').style.width = (left / DUR * 100) + '%';
     $('#timeText').textContent = left.toFixed(1) + 's';
     if (C.phase === 'buzzed') {
       renderBanner();
