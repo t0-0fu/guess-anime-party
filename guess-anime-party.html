@@ -263,7 +263,7 @@ input:focus{border-color:var(--cyan)}
       <button id="btnRejoin" class="btn ghost" hidden></button>
       <div id="homeStatus" class="status"></div>
     </div>
-    <p class="foot">圖庫：Jikan API v4（MyAnimeList），連不上時自動改用 AniList · 連線：PeerJS 點對點（免伺服器）</p>
+    <p class="foot">圖庫：Jikan API v4（MyAnimeList），連不上時自動改用 AniList · 連線：PeerJS 點對點（免伺服器）· 版本 v3</p>
   </div>
 </section>
 
@@ -702,16 +702,15 @@ async function buildQuestions(settings, progress) {
         ? `https://api.jikan.moe/v4/top/anime?filter=bypopularity&page=${page}`
         : `https://api.jikan.moe/v4/top/characters?page=${page}`;
       try {
-        const json = await jikanGet(url, (n, st) => progress(null, `${label}（${st === 429 ? '被限流' : '連線不穩'}，第 ${n} 次重試…）`));
+        const json = await jikanGet(url, (n, st) => progress(null, `${label}（Jikan ${st === 429 ? '被限流' : '伺服器錯誤 ' + st}，第 ${n} 次重試…）`), 2);
         addItems(kind, (json.data || []).map(raw => kind === 'anime' ? normAnime(raw) : normChar(raw)));
         return;
       } catch (e) {
         console.warn('Jikan fetch failed', url, e);
-        if (!e.net) return;
-        // Jikan 整個連不上 → 本局改用 AniList，並記住 30 分鐘
+        // Jikan 任何失敗（連不上 / 逾時 / 一直回錯誤）→ 本局改用 AniList，並記住 30 分鐘
         source = 'anilist';
         markJikanBlocked();
-        progress(null, 'Jikan 連不上，自動改用 AniList 備援圖庫…');
+        progress(null, 'Jikan 無法使用，自動改用 AniList 備援圖庫…');
       }
     }
     try {
